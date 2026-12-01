@@ -11419,5 +11419,182 @@ var t;new MutationObserver(function(){clearTimeout(t);t=setTimeout(tidy,80)}).ob
 setTimeout(tidy,300);
 })();
 </script>
+
+<style id="pp-v4-navigation">
+/* Portail Parents — navigation et accueil simplifiés */
+:root{--pp-tab-h:72px;--pp-menu-bg:var(--card);--pp-menu-text:var(--text);--pp-menu-muted:var(--muted)}
+html body .side>.logout{display:none!important}
+html body .side .nav{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+html body .nav .pp-nav-label{display:block;padding:15px 14px 5px;color:rgba(232,238,252,.52);font-size:10px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;white-space:nowrap}
+html body .nav .pp-nav-label:first-child{padding-top:4px}
+html body .pp-backbar,html body #btnConvocationParents,html body #btnNewMsgFixed{display:none!important}
+html body .pp-home-hero{position:relative;padding:8px 0 4px;margin-bottom:4px}
+html body .pp-home-hero .pp-eyebrow{display:block;margin-bottom:7px;color:var(--primary);font-size:11px;font-weight:800;letter-spacing:.11em;text-transform:uppercase}
+html body .pp-home-hero h1{margin:0 0 6px;font-size:clamp(1.65rem,3vw,2.15rem)!important;line-height:1.15}
+html body .pp-home-hero p{margin:0;color:var(--muted);font-size:14px}
+html body .pp-actions{display:flex;flex-wrap:wrap;gap:9px}
+html body .pp-actions .panel-head{flex:0 0 100%;margin-bottom:2px!important}
+html body .pp-actions .btn{margin:0!important}
+html body details.pp-setup{padding:0!important;overflow:hidden}
+html body details.pp-setup>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 20px;cursor:pointer;list-style:none;font-weight:750;color:var(--text)}
+html body details.pp-setup>summary::-webkit-details-marker{display:none}
+html body details.pp-setup>summary:after{content:"+";display:grid;place-items:center;width:28px;height:28px;border:1px solid var(--border);border-radius:50%;color:var(--primary);font-size:20px;font-weight:500}
+html body details.pp-setup[open]>summary:after{content:"−"}
+html body details.pp-setup>.pp-setup-body{padding:0 20px 18px}
+html body details.pp-setup .panel-head{margin-top:4px}
+html body .pp-sync{padding:13px 18px!important;font-size:13px}
+html body.pp-view-home #gesco40Host,html body.pp-view-home #gesco547Host,html body.pp-view-home #stage36Host,html body.pp-view-home #gesco435Host,html body.pp-view-home #gesco6874,html body.pp-view-home #gesco41Host,html body.pp-view-home #gesco617-panel,html body .pp-school-duplicate{display:none!important}
+.pp-mobile-tabs,.pp-mobile-menu-back{display:none!important}
+@media (min-width:901px){
+  html body .side .nav{overflow-y:auto!important;overflow-x:hidden!important;padding-bottom:18px}
+  html body .content{padding-top:22px!important}
+}
+@media (max-width:900px){
+  html body .side{display:none!important}
+  html body .main{padding-bottom:calc(var(--pp-tab-h) + 20px + env(safe-area-inset-bottom))!important}
+  html body .top{position:sticky!important;top:0;z-index:45;padding:10px 14px!important;flex-wrap:nowrap!important;min-height:58px}
+  html body .top-search{display:none!important}
+  html body .top #ppSyncChip{display:none!important}
+  html body .top .theme-toggle{margin-left:auto;flex:0 0 40px}
+  html body .content{padding:16px 14px 24px!important}
+  html body .pp-home-hero{padding:4px 2px 8px}
+  html body .pp-home-hero h1{font-size:1.65rem!important}
+  html body .pp-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  html body .pp-actions .panel-head{grid-column:1/-1}
+  html body .pp-actions .btn{width:100%;padding:10px 9px!important;font-size:12.5px!important}
+  html body .stat-grid,html body .cards{grid-template-columns:1fr 1fr!important;gap:10px!important}
+  html body .grid2{grid-template-columns:1fr!important}
+  html body .toast{bottom:calc(var(--pp-tab-h) + 18px + env(safe-area-inset-bottom))!important}
+  .pp-mobile-tabs{position:fixed;left:0;right:0;bottom:0;z-index:80;display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));height:calc(var(--pp-tab-h) + env(safe-area-inset-bottom));padding:6px 5px calc(6px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--card) 96%,transparent);border-top:1px solid var(--border);box-shadow:0 -8px 28px rgba(20,40,35,.10);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+  .pp-mobile-tabs button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:56px;padding:4px 1px;border:0;border-radius:13px;background:transparent;color:var(--muted);font:650 10.5px/1.1 system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+  .pp-mobile-tabs button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .pp-mobile-tabs button.active{background:var(--primary-soft);color:var(--primary)}
+  .pp-mobile-tabs button.active:before{content:"";position:absolute;top:-6px;width:28px;height:3px;border-radius:0 0 4px 4px;background:var(--primary)}
+  .pp-mobile-tabs .pp-tab-badge{position:absolute;top:2px;left:calc(50% + 7px);display:grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--bad);color:#fff;font-size:9px;font-weight:800;border:2px solid var(--card)}
+  .pp-mobile-menu-back{position:fixed;inset:0;z-index:120;background:rgba(7,25,21,.52);padding:16px 12px calc(12px + env(safe-area-inset-bottom));align-items:flex-end;justify-content:center}
+  .pp-mobile-menu-back.open{display:flex!important}
+  .pp-mobile-menu{display:flex;flex-direction:column;width:100%;max-width:560px;max-height:min(82vh,720px);overflow:hidden;background:var(--pp-menu-bg);color:var(--pp-menu-text);border:1px solid var(--border);border-radius:24px;box-shadow:0 24px 70px rgba(0,0,0,.28)}
+  .pp-menu-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 18px 12px;border-bottom:1px solid var(--border)}
+  .pp-menu-head h2{margin:0;font-size:1.2rem!important}
+  .pp-menu-head p{margin:3px 0 0;color:var(--pp-menu-muted);font-size:12px}
+  .pp-menu-close{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border:1px solid var(--border);border-radius:50%;background:var(--bg);color:var(--text);font-size:24px;line-height:1;cursor:pointer}
+  .pp-menu-scroll{overflow-y:auto;padding:8px 14px 18px;-webkit-overflow-scrolling:touch}
+  .pp-menu-group{padding:11px 4px 3px;color:var(--primary);font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+  .pp-menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .pp-menu-item{display:flex;align-items:center;gap:9px;min-height:48px;padding:10px 11px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);font:650 12.5px/1.2 system-ui,sans-serif;text-align:left;cursor:pointer}
+  .pp-menu-item.active{background:var(--primary-soft);border-color:var(--primary);color:var(--primary)}
+  .pp-menu-item .badge-count{margin-left:auto}
+  body.pp-menu-open{overflow:hidden!important}
+}
+@media (max-width:370px){.pp-mobile-tabs button{font-size:9.5px}.pp-menu-grid{grid-template-columns:1fr}}
+@media print{.pp-mobile-tabs,.pp-mobile-menu-back{display:none!important}}
+
+</style>
+<script id="pp-v4-navigation-script">
+(function(){
+'use strict';
+var GROUPS=[
+ ['Vue d’ensemble',['home','communication','notifications']],
+ ['Communication',['messages','annonces','events','contacts']],
+ ['Scolarité',['bulletins','suivi','viescolaire']],
+ ['Gestion',['parents','teachers','affectations','supervisorAdmin','classes','subjects']],
+ ['Configuration',['etablissement','maintenance','profil']],
+ ['Outils',['sms','activity','controle','bloc2','bloc3','templates','accounts']]
+];
+var LABELS={home:'Accueil',communication:'Communication',messages:'Messages',annonces:'Annonces',events:'Calendrier',bulletins:'Bulletins',suivi:'Suivi scolaire',viescolaire:'Vie scolaire',notifications:'Notifications',parents:'Parents',teachers:'Enseignants',affectations:'Profs principaux',supervisorAdmin:'Surveillant général',classes:'Classes',subjects:'Matières',etablissement:'Établissement',maintenance:'Maintenance',profil:'Profil',contacts:'Contacts',sms:'SMS / WhatsApp',activity:'Journal',controle:'Diagnostic',bloc2:'Bloc 2',bloc3:'Messagerie avancée',templates:'Modèles',accounts:'Comptes'};
+var ICONS={
+ home:'<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10M9 20v-6h6v6"/>',
+ messages:'<path d="M4 5h16v12H8l-4 3V5Z"/><path d="M7 9h10M7 13h7"/>',
+ annonces:'<path d="M4 13V9l12-5v14L4 13Z"/><path d="M16 9h3v4h-3M7 14l1.5 6H12l-1-5"/>',
+ suivi:'<path d="M5 3h14v18H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+ viescolaire:'<path d="M5 3h14v18H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+ menu:'<path d="M4 6h16M4 12h16M4 18h16"/>'
+};
+function svg(name){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[name]+'</svg>';}
+function currentPage(){try{return typeof page!=='undefined'?page:'home';}catch(e){return 'home';}}
+function navButton(pageName){return document.querySelector('.side .nav button[data-page="'+pageName+'"]');}
+function visibleNavButtons(){return Array.from(document.querySelectorAll('.side .nav button[data-page]')).filter(function(b){return getComputedStyle(b).display!=='none';});}
+function labelFor(b){return LABELS[b.dataset.page]||String(b.textContent||'').trim();}
+function badgeFor(b){var x=b.querySelector('.badge-count');return x?x.textContent.trim():'';}
+function groupDesktop(){
+ var nav=document.querySelector('.side .nav');if(!nav||nav.dataset.ppGrouped==='1')return;
+ nav.querySelectorAll('.pp-nav-label').forEach(function(x){x.remove()});
+ var used={};
+ GROUPS.forEach(function(group){
+  var buttons=group[1].map(navButton).filter(Boolean),shown=buttons.filter(function(b){return getComputedStyle(b).display!=='none';});if(!shown.length)return;
+  var title=document.createElement('div');title.className='pp-nav-label';title.textContent=group[0];nav.appendChild(title);
+  buttons.forEach(function(b){used[b.dataset.page]=true;nav.appendChild(b);});
+ });
+ var rest=Array.from(nav.querySelectorAll('button[data-page]')).filter(function(b){return !used[b.dataset.page];}),restShown=rest.filter(function(b){return getComputedStyle(b).display!=='none';});
+ if(restShown.length){var title=document.createElement('div');title.className='pp-nav-label';title.textContent='Autres';nav.appendChild(title);}rest.forEach(function(b){nav.appendChild(b);});
+ nav.dataset.ppGrouped='1';
+}
+function makeTab(pageName,label,icon,badge,active){
+ var b=document.createElement('button');b.type='button';b.className=active?'active':'';b.setAttribute('aria-label',label);if(active)b.setAttribute('aria-current','page');
+ b.innerHTML=svg(icon)+'<span>'+label+'</span>'+(badge?'<span class="pp-tab-badge">'+badge+'</span>':'');
+ b.addEventListener('click',function(){if(pageName==='menu'){openMenu();}else{closeMenu();go(pageName);}});return b;
+}
+function mobileSignature(buttons){return currentPage()+'|'+buttons.map(function(b){return b.dataset.page+':'+badgeFor(b);}).join(',');}
+function buildMobile(){
+ var oldTabs=document.querySelector('.pp-mobile-tabs'),oldMenu=document.querySelector('.pp-mobile-menu-back');
+ var source=document.querySelector('.side .nav');if(!source){if(oldTabs)oldTabs.remove();if(oldMenu)oldMenu.remove();return;}
+ var buttons=visibleNavButtons();if(!buttons.length){if(oldTabs)oldTabs.remove();if(oldMenu)oldMenu.remove();return;}
+ var signature=mobileSignature(buttons);if(oldTabs&&oldTabs.dataset.signature===signature)return;
+ if(oldTabs)oldTabs.remove();if(oldMenu)oldMenu.remove();
+ var tabs=document.createElement('nav');tabs.className='pp-mobile-tabs';tabs.setAttribute('aria-label','Navigation principale');tabs.dataset.signature=signature;
+ var pg=currentPage(),main=['home','messages','annonces',navButton('suivi')&&getComputedStyle(navButton('suivi')).display!=='none'?'suivi':'viescolaire'];
+ main.forEach(function(name){var src=navButton(name);if(!src)return;var short=name==='suivi'||name==='viescolaire'?'Suivi':labelFor(src);tabs.appendChild(makeTab(name,short,name==='viescolaire'?'suivi':name,badgeFor(src),pg===name));});
+ tabs.appendChild(makeTab('menu','Menu','menu','',main.indexOf(pg)===-1));document.body.appendChild(tabs);
+ var back=document.createElement('div');back.className='pp-mobile-menu-back';back.setAttribute('aria-hidden','true');
+ var modal=document.createElement('section');modal.className='pp-mobile-menu';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-labelledby','ppMenuTitle');
+ var head=document.createElement('div');head.className='pp-menu-head';head.innerHTML='<div><h2 id="ppMenuTitle">Toutes les rubriques</h2><p>Choisissez une page à ouvrir</p></div><button type="button" class="pp-menu-close" aria-label="Fermer le menu">×</button>';
+ head.querySelector('button').addEventListener('click',closeMenu);modal.appendChild(head);
+ var scroll=document.createElement('div');scroll.className='pp-menu-scroll';
+ GROUPS.forEach(function(group){
+  var items=group[1].map(navButton).filter(function(b){return b&&getComputedStyle(b).display!=='none';});if(!items.length)return;
+  var title=document.createElement('div');title.className='pp-menu-group';title.textContent=group[0];scroll.appendChild(title);
+  var grid=document.createElement('div');grid.className='pp-menu-grid';items.forEach(function(src){var name=src.dataset.page,b=document.createElement('button');b.type='button';b.className='pp-menu-item'+(pg===name?' active':'');b.innerHTML='<span>'+labelFor(src)+'</span>'+(badgeFor(src)?'<span class="badge-count">'+badgeFor(src)+'</span>':'');b.addEventListener('click',function(){closeMenu();go(name);});grid.appendChild(b);});scroll.appendChild(grid);
+ });
+ modal.appendChild(scroll);back.appendChild(modal);back.addEventListener('click',function(e){if(e.target===back)closeMenu();});document.body.appendChild(back);
+}
+function openMenu(){var m=document.querySelector('.pp-mobile-menu-back');if(!m)return;m.classList.add('open');m.setAttribute('aria-hidden','false');document.body.classList.add('pp-menu-open');var c=m.querySelector('.pp-menu-close');if(c)c.focus();}
+function closeMenu(){var m=document.querySelector('.pp-mobile-menu-back');if(m){m.classList.remove('open');m.setAttribute('aria-hidden','true');}document.body.classList.remove('pp-menu-open');}
+function directPanels(content){return Array.from(content.children).filter(function(e){return e.classList&&e.classList.contains('panel');});}
+function panelWith(content,text){return directPanels(content).filter(function(p){var h=p.querySelector('h2,h3');return h&&h.textContent.indexOf(text)!==-1;})[0];}
+function enhanceHome(){
+ var content=document.querySelector('.content'),home=currentPage()==='home';document.body.classList.toggle('pp-view-home',home);if(!content||!home)return;
+ ['gesco40Host','gesco547Host','stage36Host','gesco435Host','gesco6874','gesco41Host','gesco617-panel'].forEach(function(id){var e=document.getElementById(id);if(e)e.hidden=true;});
+ var greeting=Array.from(content.children).find(function(e){return e.tagName==='H1'&&/^Bonjour/.test(e.textContent);});if(!greeting)return;
+ var school=panelWith(content,'Collège Saint-Thomas'),schoolText='';if(school){schoolText=(school.querySelector('p')||{}).textContent||'';school.classList.add('pp-school-duplicate');}
+ var hero=content.querySelector(':scope>.pp-home-hero');
+ if(!hero){hero=document.createElement('div');hero.className='pp-home-hero';var subtitle=greeting.nextElementSibling&&greeting.nextElementSibling.tagName==='P'?greeting.nextElementSibling:null;hero.appendChild(greeting);if(subtitle)hero.appendChild(subtitle);var eyebrow=document.createElement('span');eyebrow.className='pp-eyebrow';eyebrow.textContent='Portail Parents';hero.insertBefore(eyebrow,hero.firstChild);greeting.textContent=greeting.textContent.replace(/\s*👋/g,'');if(subtitle)subtitle.textContent='Collège Saint-Thomas de Manjo'+(schoolText?' · '+schoolText:' · Espace de communication');}
+ content.insertBefore(hero,content.firstChild);
+ var setup=panelWith(content,'Mise en service');if(setup&&!setup.classList.contains('pp-setup')){var title=(setup.querySelector('h3')||{}).textContent||'Mise en service';var details=document.createElement('details');details.className='panel pp-setup';var summary=document.createElement('summary');summary.textContent=title+' — afficher les étapes';var body=document.createElement('div');body.className='pp-setup-body';while(setup.firstChild)body.appendChild(setup.firstChild);details.appendChild(summary);details.appendChild(body);setup.replaceWith(details);}
+ directPanels(content).forEach(function(p){if(/^Mode local|^Données|Synchronisation/.test(p.textContent.trim()))p.classList.add('pp-sync');});
+ var actions=panelWith(content,'Actions rapides');if(actions)actions.classList.add('pp-actions');
+ var stats=Array.from(content.children).find(function(e){return e.classList&&(e.classList.contains('stat-grid')||e.classList.contains('cards'));});
+ var grid=Array.from(content.children).find(function(e){return e.classList&&e.classList.contains('grid2');});
+ var schoolLife=panelWith(content,'Vie scolaire');var setupNow=content.querySelector(':scope>.pp-setup');var sync=content.querySelector(':scope>.pp-sync');
+ [actions,stats,grid,schoolLife,setupNow,sync].forEach(function(e){if(e)content.appendChild(e);});
+}
+function common(){
+ document.body.classList.toggle('pp-view-home',currentPage()==='home');
+ var search=document.getElementById('globalSearch');if(search)search.setAttribute('aria-label','Rechercher dans le portail');
+ var searchBtn=document.querySelector('.top-search button');if(searchBtn)searchBtn.setAttribute('aria-label','Lancer la recherche');
+ var theme=document.querySelector('.theme-toggle');if(theme){theme.setAttribute('aria-label','Changer le thème');theme.title='Changer le thème';}
+ document.querySelectorAll('#ppSyncChip').forEach(function(e){e.textContent=e.textContent.replace(/^Sync\s*:\s*En attente/i,'Synchronisation en attente').replace(/^Sync\s*:\s*/i,'');});
+ var fixedBack=document.getElementById('ppBtnBack'),fixedHome=document.getElementById('ppBtnHome');if(fixedBack)fixedBack.closest('.pp-backbar').style.display='none';
+ var conv=document.getElementById('btnConvocationParents'),newMsg=document.getElementById('btnNewMsgFixed');if(conv&&newMsg&&conv.parentNode===newMsg.parentNode)conv.parentNode.style.display='none';
+ var title=document.querySelector('head title');if(title&&/v\d+\.\d+/i.test(document.title))document.title=document.title.replace(/\s*[-–—·]?\s*v\d+(\.\d+)*/ig,'');
+}
+var scheduled=false,working=false;
+function enhance(){if(scheduled)return;scheduled=true;requestAnimationFrame(function(){scheduled=false;if(working)return;working=true;try{common();groupDesktop();buildMobile();enhanceHome();}catch(e){console.error('Amélioration interface',e);}finally{working=false;}});}
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeMenu();});
+window.addEventListener('resize',function(){if(innerWidth>900)closeMenu();});
+new MutationObserver(enhance).observe(document.documentElement,{childList:true,subtree:true});
+window.ppEnhanceNavigation=enhance;setTimeout(enhance,50);setTimeout(enhance,500);setInterval(common,1800);
+})();
+
+</script>
 </body>
 </html>
