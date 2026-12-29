@@ -994,7 +994,7 @@ async function route(req, res, url, body, ip) {
     const status = payload.matchesCurrentActiveEnrollment ? 'verified' : 'mismatch';
     if (!Array.isArray(db.state.parentLinkAudit)) db.state.parentLinkAudit = [];
     db.state.parentLinkAudit.push({
-      id: crypto.randomUUID(), action: 'checked', parentId, childRef: parentLinkSnapshot([parent])[0]?.childRef || null,
+      id: crypto.randomUUID(), action: 'checked', parentId, childRef: parentLinkSnapshot([parent]).values().next().value?.childRef || null,
       studentId: child.gescoStudentId, schoolYearId: child.gescoSchoolYearId,
       reconciliationStatus: status, currentSchoolYearId: payload.currentActiveEnrollment?.schoolYearId || null,
       actorRole: acc.role, actorId: String(acc.refId), at: new Date().toISOString()
