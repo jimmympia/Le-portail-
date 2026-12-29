@@ -107,7 +107,7 @@ async function request(path, method, body, token) {
     assert.equal(invalidAnnouncementUpdate.state.annonces.find(x => x.id === 'ann-valid-supervisor').target, '6e', 'une modification ne peut pas affecter une annonce à une classe inexistante');
     const parentAnnouncements = await request('/api/sync', 'POST', { baseRevision: 1, state: {} }, parent);
     const otherParentAnnouncements = await request('/api/sync', 'POST', { baseRevision: 1, state: {} }, otherParent);
-    assert.deepEqual(parentAnnouncements.state.annonces.map(x => x.id).sort(), ['ann-6e', 'ann-all'], 'un parent ne reçoit que les annonces générales et celles de ses classes');
+    assert.deepEqual(parentAnnouncements.state.annonces.map(x => x.id).sort(), ['ann-6e', 'ann-all', 'ann-valid-supervisor'], 'un parent ne reçoit que les annonces générales et celles de ses classes');
     assert.deepEqual(otherParentAnnouncements.state.annonces.map(x => x.id).sort(), ['ann-5e', 'ann-all'], 'un autre parent ne reçoit pas les annonces réservées à la classe voisine');
 
     // Vérifie les trois ressources GESCO accessibles au parent via une assertion courte.
