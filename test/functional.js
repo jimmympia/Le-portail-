@@ -52,6 +52,22 @@ async function request(path, method, body, token) {
     const adminLogin = await request('/api/auth/login', 'POST', { username: 'admin', password: 'TestAdmin!2026' });
     const admin = adminLogin.token;
 
+    for (let i = 0; i < 8; i++) {
+      const failedLogin = await fetch(base + '/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: 'incorrect-test-code' })
+      });
+      assert.equal(failedLogin.status, 401);
+    }
+    await request('/api/auth/login', 'POST', { username: 'admin', password: 'TestAdmin!2026' });
+    const failedAfterSuccess = await fetch(base + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'incorrect-test-code' })
+    });
+    assert.equal(failedAfterSuccess.status, 401, 'successful login clears the username-wide failure counter');
+
     await request('/api/sync', 'POST', {
       baseRevision: 0,
       state: {
