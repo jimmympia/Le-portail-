@@ -34,7 +34,12 @@ function fileStore(dir) {
     kind: 'fichier (' + dir + ')',
     async load() {
       for (const f of [file, file + '.bak']) {
-        try { if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { console.error('[store] lecture', f, e.message); }
+        try {
+          if (fs.existsSync(f)) {
+            current = JSON.parse(fs.readFileSync(f, 'utf8'));
+            return current;
+          }
+        } catch (e) { console.error('[store] lecture', f, e.message); }
       }
       return null;
     },
@@ -44,10 +49,17 @@ function fileStore(dir) {
     async getFile(id) { const f = path.join(dir, 'files', id + '.bin'); return fs.existsSync(f) ? fs.readFileSync(f) : null; },
     async delFile(id) { try { fs.unlinkSync(path.join(dir, 'files', id + '.bin')); } catch (e) {} },
     async consumeRateLimit(key, now, windowMs, max) {
-      const recent = (rateLimits.get(key) || []).filter(t => now - t < windowMs);
-      if (recent.length >= max) { rateLimits.set(key, recent); return false; }
-      recent.push(now); rateLimits.set(key, recent);
-      if (rateLimits.size > 5000) for (const [k, times] of rateLimits) if (!times.some(t => now - t < windowMs)) rateLimits.delete(k);
+      if (!current) throw new Error('Le stockage local n’est pas initialisé');
+      if (!current._rateLimits || typeof current._rateLimits !== 'object') current._rateLimits = {};
+      const recent = (Array.isArray(current._rateLimits[key]) ? current._rateLimits[key] : []).filter(t => now - t < windowMs);
+      if (recent.length >= max) { current._rateLimits[key] = recent; schedule(); return false; }
+      recent.push(now); current._rateLimits[key] = recent;
+      for (const k of Object.keys(current._rateLimits)) {
+        const kept = (Array.isArray(current._rateLimits[k]) ? current._rateLimits[k] : []).filter(t => now - t < 24 * 60 * 60 * 1000);
+        if (kept.length) current._rateLimits[k] = kept;
+        else delete current._rateLimits[k];
+      }
+      schedule();
       return true;
     },
     async putBackup(meta, buf) { const d = path.join(dir, 'backups'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, meta.id + '.json.gz'), buf); fs.writeFileSync(path.join(d, meta.id + '.meta.json'), JSON.stringify(meta)); },
