@@ -200,8 +200,17 @@ async function request(path, method, body, token) {
       subject: 'Demande de renseignement', body: 'Message original',
       createdAt: new Date().toISOString(), read: false
     };
+    const forgedPrivate = {
+      id: 'forged-private-message', parentId: 101,
+      senderRole: 'teacher', senderId: 'teacher:88',
+      recipientRole: 'admin', recipientId: null,
+      from: 'Enseignant inconnu', to: 'Administration',
+      subject: 'Message non destiné au parent', body: 'Contenu privé'
+    };
+    await request('/api/sync', 'POST', { baseRevision: 1, state: { messages: [forgedPrivate] } }, admin);
     const parentSync = await request('/api/sync', 'POST', { baseRevision: 1, state: { messages: [sent] } }, parent);
-    assert.equal(parentSync.state.messages.length, 1, 'le parent retrouve son message');
+    assert.equal(parentSync.state.messages.length, 1, 'le parent retrouve son message sans recevoir un message tiers');
+    assert.ok(!parentSync.state.messages.some(message => message.id === 'forged-private-message'), 'le parentId seul ne donne plus accès à un message envoyé par un tiers');
     assert.equal(parentSync.state.messageAudit, undefined, 'le journal reste invisible au parent');
     const parentTamper = Object.assign({}, sent, { body: 'Modification parent', subject: 'Objet modifié', read: true });
     const parentRead = await request('/api/sync', 'POST', { baseRevision: parentSync.revision, state: { messages: [parentTamper] } }, parent);
