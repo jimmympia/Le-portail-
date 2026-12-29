@@ -126,7 +126,7 @@ async function request(path, method, body, token) {
         headers: { authorization: 'Bearer ' + parent }
       });
       assert.equal(deniedBulletin.status, 403, 'un parent ne peut pas consulter le bulletin GESCO d’un autre enfant');
-      assert.equal(upstreamCalls.length, 5, 'GESCO est appelé uniquement pour les bulletins et les trois ressources autorisées');
+      assert.equal(upstreamCalls.length, 4, 'GESCO est appelé uniquement pour les quatre ressources autorisées');
 
       // Une année scolaire doit être un entier positif, jamais une chaîne coercible.
       const linkedChild = _db().state.parents.find(item => item.id === 101).children[0];
