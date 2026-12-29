@@ -2767,12 +2767,21 @@ function openConversation(key){
   var casePanel = "";
   if(isAdmin() && last && !last.group){
     var ci=messageCaseFor(key);
+    var auditIds=new Set(msgs.map(function(m){return String(m.id);}));
+    var auditRows=(state.messageAudit||[]).filter(function(a){return a.conversationKey===key || (a.messageId!=null && auditIds.has(String(a.messageId)));}).slice(-12).reverse();
+    var auditHtml=auditRows.map(function(a){
+      var labels={message_created:'Message enregistré',message_read:'Message lu',message_receipt_updated:'Accusé de réception actualisé',case_updated:'Suivi administratif modifié'};
+      var detail=a.details&&a.details.status?' · '+({open:'À traiter',in_progress:'En cours',resolved:'Clôturée'}[a.details.status]||a.details.status):'';
+      if(a.details&&a.details.priority==='urgent')detail+=' · Priorité urgente';
+      return '<div style="padding:6px 0;border-top:1px solid #e5e7eb"><b>'+esc(labels[a.event]||'Action enregistrée')+'</b><div class="muted">'+esc(a.at||'')+' · '+esc(a.actorRole||'')+' '+esc(a.actorId||'')+esc(detail)+'</div></div>';
+    }).join('') || '<p class="muted">Aucune action historisée pour cette conversation.</p>';
     casePanel='<div class="panel" style="margin:10px 0;background:#f8fafc;border:1px solid #e5e7eb"><h3 style="margin-top:0">Suivi administratif</h3><div class="grid2">'
       +'<div class="field"><label>État du dossier</label><select onchange="setMessageCase('+esc(JSON.stringify(key))+',this.value,null)">'
       +'<option value="open" '+(ci.status==="open"?'selected':'')+'>À traiter</option><option value="in_progress" '+(ci.status==="in_progress"?'selected':'')+'>En cours</option><option value="resolved" '+(ci.status==="resolved"?'selected':'')+'>Clôturée</option></select></div>'
       +'<div class="field"><label>Priorité</label><select onchange="setMessageCase('+esc(JSON.stringify(key))+',null,this.value)">'
       +'<option value="normal" '+(ci.priority!=="urgent"?'selected':'')+'>Normale</option><option value="urgent" '+(ci.priority==="urgent"?'selected':'')+'>Urgente</option></select></div></div>'
-      +'<p class="muted">Dernière mise à jour : '+esc(ci.updatedAt||"Aucune")+(ci.updatedBy?' · '+esc(ci.updatedBy):'')+'</p></div>';
+      +'<p class="muted">Dernière mise à jour : '+esc(ci.updatedAt||"Aucune")+(ci.updatedBy?' · '+esc(ci.updatedBy):'')+'</p>'
+      +'<details><summary>Journal des actions ('+auditRows.length+')</summary>'+auditHtml+'</details></div>';
   }
   var exportBtns = '<button class="btn secondary" onclick="exportConversation(\'' + key.replace(/'/g, "\\'") + '\')">⬇ Export TXT</button>'
     + ' <button class="btn secondary" onclick="exportConversationHTML(\'' + key.replace(/'/g, "\\'") + '\')">⬇ Export HTML</button>';
