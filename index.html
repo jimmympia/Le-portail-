@@ -11689,5 +11689,68 @@ window.ppEnhanceNavigation=enhance;setTimeout(enhance,50);setTimeout(enhance,500
 })();
 
 </script>
+
+<script id="pp-gesco-sequence-bulletins">
+(function(){
+  'use strict';
+  function safe(value){
+    return String(value == null ? '' : value).replace(/[&<>"']/g,function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function linkedChildren(parent){
+    return (parent && Array.isArray(parent.children) ? parent.children : []).filter(function(child){
+      return child && typeof child === 'object' && child.gescoStudentId && child.gescoSchoolYearId;
+    });
+  }
+  function panel(){
+    var parent = typeof currentParent === 'function' ? currentParent() : null;
+    if(!parent) return '';
+    var children = linkedChildren(parent);
+    var body = children.length ? children.map(function(child){
+      var buttons = [1,2,3,4,5,6].map(function(sequence){
+        return '<button class="btn secondary" type="button" onclick="portalOpenGescoSequence(\''+
+          safe(child.gescoStudentId)+'\','+sequence+',this)">Séquence '+sequence+'</button>';
+      }).join(' ');
+      return '<div class="item"><b>'+safe(child.name || 'Élève')+'</b><p class="muted">'+safe(child.className || '')+'</p><div style="display:flex;gap:8px;flex-wrap:wrap">'+buttons+'</div></div>';
+    }).join('') : '<p class="muted">Aucun enfant n’est encore associé à un identifiant GESCO vérifié. L’administration doit effectuer la sélection dans le dossier parent.</p>';
+    return '<div class="panel"><h3>Bulletins séquentiels GESCO</h3><p class="muted">Consultez uniquement les séquences officiellement publiées pour vos enfants associés à GESCO.</p>'+body+'</div>';
+  }
+  var previous = window.ppBulletinRoute;
+  window.ppBulletinRoute = function(){
+    var html = typeof previous === 'function' ? previous() : '';
+    return html + panel();
+  };
+  window.portalOpenGescoSequence = async function(studentId, sequence, button){
+    if(typeof requireSession === 'function' && !requireSession()) return;
+    if(typeof currentParent !== 'function' || !currentParent()) return toast('Consultation réservée au compte parent');
+    var popup = window.open('about:blank','_blank');
+    if(!popup) return toast('Autorisez l’ouverture d’un nouvel onglet pour consulter le bulletin');
+    if(button){button.disabled=true;button.textContent='Chargement…';}
+    try{
+      var result = await serverRequest('/api/integrations/gesco/children/'+encodeURIComponent(studentId)+'/report-cards/sequences/'+sequence);
+      var report = result && result.reportCard;
+      if(!report) throw new Error('Bulletin GESCO indisponible');
+      var student = report.student || {}, period = report.period || {};
+      var subjects = Array.isArray(report.subjectResults) ? report.subjectResults : [];
+      var rows = subjects.map(function(subject){
+        return '<tr><td>'+safe(subject.subject || 'Matière')+'</td><td class="center">'+safe(subject.coefficient == null ? '—' : subject.coefficient)+'</td><td class="center">'+(subject.average == null ? '—' : Number(subject.average).toFixed(2))+'</td><td class="center">'+(subject.complete ? 'Complet' : 'Incomplet')+'</td></tr>';
+      }).join('');
+      var average = report.average == null ? '—' : Number(report.average).toFixed(2)+'/20';
+      var html = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bulletin — '+safe(student.lastName)+' '+safe(student.firstNames)+'</title><style>'+
+        'body{margin:0;background:#eef2f7;color:#18283d;font-family:Arial,sans-serif}.toolbar{padding:12px;text-align:center}.toolbar button{padding:10px 16px;border:0;border-radius:8px;background:#173b66;color:#fff;font-weight:bold}.card{box-sizing:border-box;background:#fff;width:210mm;min-height:297mm;margin:12px auto;padding:14mm 15mm}.head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #142d4e;padding-bottom:14px;margin-bottom:22px}.brand strong{display:block;color:#142d4e;font-size:24px;letter-spacing:1px}.brand span{display:block;color:#748399;font-size:11px;margin-top:4px}.title{text-align:right}.title h2{font-size:19px;margin:0;color:#142d4e}.title p{font-size:12px;margin:6px 0 0;color:#52647a}.meta{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;margin:22px 0;font-size:12px}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #cbd5e1;padding:9px;text-align:left}th{background:#edf2f7;color:#142d4e}.center{text-align:center}.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:22px}.summary div{border:1px solid #cbd5e1;border-radius:5px;padding:12px}.summary span{display:block;font-size:10px;color:#64748b}.summary strong{display:block;font-size:18px;margin-top:6px;color:#142d4e}.footer{display:flex;justify-content:space-between;margin-top:70px;font-size:11px}.footer span{width:40%;border-top:1px solid #64748b;padding-top:9px;text-align:center}@media print{@page{size:A4 portrait;margin:0}body{background:#fff}.toolbar{display:none}.card{margin:0;width:210mm;height:297mm;min-height:297mm;page-break-after:always;break-after:page}}@media(max-width:760px){.card{width:100%;min-height:0;margin:0;padding:18px}.meta{grid-template-columns:1fr}.summary{grid-template-columns:1fr 1fr}}'+
+        '</style></head><body><div class="toolbar"><button onclick="window.print()">Imprimer / Enregistrer en PDF</button></div><main class="card"><header class="head"><div class="brand"><strong>GESCO</strong><span>Gestion scolaire</span></div><div class="title"><h2>BULLETIN SCOLAIRE</h2><p>'+safe(period.title || ('Séquence '+sequence))+' · Séquence '+sequence+'</p></div></header><section class="meta"><div><b>Élève :</b> '+safe((student.lastName||'')+' '+(student.firstNames||''))+'</div><div><b>Matricule :</b> '+safe(student.studentNumber||'—')+'</div><div><b>Classe :</b> '+safe(student.className||'—')+'</div><div><b>Année scolaire :</b> '+safe(report.schoolYear||'—')+'</div></section><table><thead><tr><th>Matières</th><th>Coef.</th><th>Moyenne /20</th><th>État</th></tr></thead><tbody>'+rows+'</tbody></table><section class="summary"><div><span>Moyenne générale</span><strong>'+average+'</strong></div><div><span>Rang</span><strong>'+safe(report.rank == null ? '—' : report.rank)+'</strong></div><div><span>Bulletin</span><strong>'+(report.isComplete?'Complet':'Incomplet')+'</strong></div></section><footer class="footer"><span>Le chef d’établissement</span><span>Le parent / tuteur</span></footer></main></body></html>';
+      popup.document.open();popup.document.write(html);popup.document.close();popup.focus();
+    }catch(error){
+      try{popup.close();}catch(e){}
+      toast((error && error.message) || 'Consultation du bulletin impossible');
+    }finally{
+      if(button){button.disabled=false;button.textContent='Séquence '+sequence;}
+    }
+  };
+  try{if(typeof render==='function')render();}catch(e){}
+})();
+</script>
+
 </body>
 </html>
