@@ -241,12 +241,13 @@ async function request(path, method, body, token) {
       assert.equal(claims.scope, 'student-link:status:read');
       assert.ok(claims.exp - claims.iat <= 90);
       reconciliationCalls++;
+      const mismatch = reconciliationCalls === 2;
       return new Response(JSON.stringify({
         studentId: 9003, checkedSchoolYearId: 2027, studentExists: true, studentActive: true,
         linkedEnrollmentExists: true, linkedEnrollmentStatus: 'enrolled',
         linkedSchoolYearStatus: 'active', linkedSchoolYear: '2027-2028', linkedClassName: '5e',
-        currentActiveEnrollment: { schoolYearId: 2027, schoolYear: '2027-2028', className: '5e' },
-        matchesCurrentActiveEnrollment: true
+        currentActiveEnrollment: mismatch ? { schoolYearId: 2028, schoolYear: '2028-2029', className: '4e' } : { schoolYearId: 2027, schoolYear: '2027-2028', className: '5e' },
+        matchesCurrentActiveEnrollment: !mismatch
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     };
     try {
@@ -260,8 +261,11 @@ async function request(path, method, body, token) {
       });
       assert.equal(parentDeniedCheck.status, 403, 'un parent ne peut pas lancer la réconciliation');
       const adminMismatch = await request('/api/admin/gesco-links/check', 'POST', { parentId: '101', childIndex: 0 }, admin);
-      assert.equal(adminMismatch.status, 'verified', 'la vérification reste un contrôle en lecture seule');
+      assert.equal(adminMismatch.status, 'mismatch', 'un écart GESCO est détecté sans modifier le lien');
       assert.equal(reconciliationCalls, 2, 'seule l’administration déclenche les vérifications GESCO');
+      const unchangedLink = _db().state.parents.find(item => String(item.id) === '101').children[0];
+      assert.equal(unchangedLink.gescoStudentId, 9003, 'la réconciliation ne modifie pas le lien élève');
+      assert.equal(unchangedLink.gescoSchoolYearId, 2027, 'la réconciliation ne modifie pas l’année liée');
     } finally {
       global.fetch = reconciliationFetch;
       delete process.env.GESCO_API_URL;
