@@ -1215,7 +1215,9 @@ function serveStatic(req, res, url) {
   }
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   const forbidden = !HAS_PUBLIC && (path.dirname(file) !== __dirname || !ROOT_ALLOWED.has(path.basename(file)));
-  if (forbidden || !file.startsWith(PUBLIC_DIR) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+  const relative = path.relative(PUBLIC_DIR, file);
+  const outsidePublicDir = relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative);
+  if (forbidden || outsidePublicDir || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
     const idx = path.join(PUBLIC_DIR, 'index.html');
     if (req.method === 'GET' && !path.extname(rel) && fs.existsSync(idx)) return sendFile(res, idx);
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Introuvable');
