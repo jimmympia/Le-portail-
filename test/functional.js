@@ -120,10 +120,9 @@ async function request(path, method, body, token) {
     process.stdout.write('Tests fonctionnels réussis : authentification, envoi parent, pièces jointes privées, limitation des envois, journal d’audit, immutabilité et non-suppression des messages.\n');
   } finally {
     await new Promise(resolve => server.close(resolve));
-    process.exit(0);
   }
 })().catch(err => {
   console.error(err);
   try { server.close(); } catch (_) {}
-  process.exit(1);
+  process.exitCode = 1;
 });
