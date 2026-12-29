@@ -50,6 +50,7 @@ async function request(path, method, body, token) {
     const originalFetch = global.fetch;
     let upstreamCalls = 0;
     global.fetch = async (url, options) => {
+      if (String(url).startsWith(base)) return originalFetch(url, options);
       upstreamCalls++;
       assert.equal(new URL(url).pathname, '/api/integrations/portal/students/9001/teacher-contacts');
       assert.equal(new URL(url).searchParams.get('schoolYearId'), '2026');
