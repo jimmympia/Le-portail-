@@ -118,3 +118,12 @@ Le serveur du Portail peut interroger la recherche d'élèves GESCO depuis une r
   - `PORTAL_GESCO_SHARED_SECRET` : même secret aléatoire d'au moins 32 octets que `PORTAL_GESCO_SHARED_SECRET` dans GESCO.
 - La clé n'est transmise qu'entre les deux serveurs. Elle ne doit jamais être incluse dans le code navigateur.
 - Cette route ne modifie aucun dossier parent ni enfant ; elle renvoie uniquement les résultats de recherche nécessaires à la sélection.
+
+
+### Consultation des bulletins séquentiels publiés dans GESCO
+
+- Le parent authentifié utilise `GET /api/integrations/gesco/children/:studentId/report-cards/sequences/:sequenceNumber`.
+- Le serveur du Portail vérifie que l'identifiant GESCO et l'année scolaire correspondent à un enfant effectivement associé au compte parent. Un ancien identifiant manuel non confirmé n'autorise pas la consultation.
+- Le Portail signe une assertion HS256 de courte durée (90 secondes), puis appelle GESCO côté serveur. Le secret partagé n'est jamais exposé au navigateur.
+- GESCO ne retourne que les bulletins séquentiels publiés (séquences 1 à 6) et journalise la consultation. Les bulletins trimestriels et annuels ne sont pas ouverts par cette route.
+- L'interface parent affiche les séquences GESCO et prépare une version imprimable ; le parent peut choisir « Imprimer / Enregistrer en PDF ». Le circuit PDF déjà présent dans le Portail reste disponible et n'est pas remplacé.
