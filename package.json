@@ -3,9 +3,16 @@
   "version": "1.0.0",
   "description": "Serveur central du Portail Parents (CST Manjo) : comptes, synchronisation, messages, bulletins.",
   "main": "server.js",
-  "scripts": { "start": "node server.js", "test": "node test/smoke.js && node test/extra.js && node test/roles.js" },
-  "engines": { "node": ">=18" },
-  "dependencies": { "pg": "^8.11.0" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/functional.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "pg": "^8.11.0"
+  },
   "license": "UNLICENSED",
   "private": true
 }
