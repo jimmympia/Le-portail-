@@ -166,3 +166,12 @@ Le parent authentifié peut consulter le compte financier de chacun de ses enfan
 - Le serveur du Portail signe une assertion courte avec le périmètre `teacher-contacts:class:read`. GESCO détermine la classe depuis l'inscription officielle et retourne uniquement les enseignants actifs affectés à cette classe pour l'année scolaire concernée.
 - Seuls le nom, la matière/fonction, le téléphone et le courriel professionnels sont affichés. Les données RH privées et les contacts d'urgence ne sont pas transmis.
 - La consultation est inscrite au journal d'audit GESCO.
+
+
+### Conservation et traçabilité des conversations
+
+- Un message déjà enregistré n'est jamais supprimé du serveur parce qu'il manque dans la synchronisation d'un téléphone ou d'un ancien appareil administrateur. La corbeille reste une opération locale de masquage/restauration.
+- Après l'envoi, le corps, l'objet, l'expéditeur et le destinataire d'un message sont immuables dans la synchronisation ; les mises à jour autorisées concernent les accusés de réception, la lecture et l'état de distribution.
+- Le serveur conserve un journal append-only des créations, lectures/accusés de réception et changements du suivi administratif. Il ne recopie pas le contenu des messages dans ce journal.
+- Le journal est accessible uniquement à l'administration dans le détail d'une conversation et est plafonné aux 50 000 événements les plus récents.
+- Cette protection ne remplace pas les sauvegardes régulières de la base : elles restent nécessaires pour la reprise après incident.
