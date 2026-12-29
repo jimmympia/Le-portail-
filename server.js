@@ -898,7 +898,7 @@ async function route(req, res, url, body, ip) {
     return { reportCard: payload.reportCard };
   }
 
-  const gescoParentDataMatch = /^\\/api\\/integrations\\/gesco\\/children\\/([^/]+)\\/(financial-account|timetable)$/.exec(p);
+  const gescoParentDataMatch = /^\/api\/integrations\/gesco\/children\/([^/]+)\/(financial-account|timetable)$/.exec(p);
   if (gescoParentDataMatch && m === 'GET') {
     need(acc.role === 'parent', 403, 'Consultation réservée au compte parent');
     const ctx = ctxFor(acc);
