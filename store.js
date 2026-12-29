@@ -21,6 +21,7 @@ function fileStore(dir) {
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, 'db.json');
   let current = null, lastBackup = 0;
+  const rateLimits = new Map();
   const write = async () => {
     if (!current) return;
     const tmp = file + '.tmp';
@@ -42,6 +43,13 @@ function fileStore(dir) {
     async putFile(id, buf) { fs.mkdirSync(path.join(dir, 'files'), { recursive: true }); fs.writeFileSync(path.join(dir, 'files', id + '.bin'), buf); },
     async getFile(id) { const f = path.join(dir, 'files', id + '.bin'); return fs.existsSync(f) ? fs.readFileSync(f) : null; },
     async delFile(id) { try { fs.unlinkSync(path.join(dir, 'files', id + '.bin')); } catch (e) {} },
+    async consumeRateLimit(key, now, windowMs, max) {
+      const recent = (rateLimits.get(key) || []).filter(t => now - t < windowMs);
+      if (recent.length >= max) { rateLimits.set(key, recent); return false; }
+      recent.push(now); rateLimits.set(key, recent);
+      if (rateLimits.size > 5000) for (const [k, times] of rateLimits) if (!times.some(t => now - t < windowMs)) rateLimits.delete(k);
+      return true;
+    },
     async putBackup(meta, buf) { const d = path.join(dir, 'backups'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, meta.id + '.json.gz'), buf); fs.writeFileSync(path.join(d, meta.id + '.meta.json'), JSON.stringify(meta)); },
     async listBackups() {
       const d = path.join(dir, 'backups'); if (!fs.existsSync(d)) return [];
@@ -65,6 +73,8 @@ function pgStore(url) {
     await pool.query("CREATE TABLE IF NOT EXISTS pp_kv (key text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())");
     await pool.query("CREATE TABLE IF NOT EXISTS pp_files (id text PRIMARY KEY, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())");
     await pool.query("CREATE TABLE IF NOT EXISTS pp_backups (id text PRIMARY KEY, meta jsonb NOT NULL, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())");
+    await pool.query("CREATE TABLE IF NOT EXISTS pp_rate_limits (key text NOT NULL, attempted_at bigint NOT NULL)");
+    await pool.query("CREATE INDEX IF NOT EXISTS pp_rate_limits_key_time_idx ON pp_rate_limits(key, attempted_at)");
     ready = true;
   };
   const write = async () => {
@@ -85,6 +95,24 @@ function pgStore(url) {
     async putFile(id, buf) { await init(); await pool.query("INSERT INTO pp_files(id,data) VALUES($1,$2) ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data", [id, buf]); },
     async getFile(id) { await init(); const r = await pool.query("SELECT data FROM pp_files WHERE id=$1", [id]); return r.rows[0] ? r.rows[0].data : null; },
     async delFile(id) { await init(); await pool.query("DELETE FROM pp_files WHERE id=$1", [id]); },
+    async consumeRateLimit(key, now, windowMs, max) {
+      await init();
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [key]);
+        await client.query("DELETE FROM pp_rate_limits WHERE key=$1 AND attempted_at <= $2", [key, now - windowMs]);
+        const count = await client.query("SELECT count(*)::int AS n FROM pp_rate_limits WHERE key=$1", [key]);
+        if (count.rows[0].n >= max) { await client.query("COMMIT"); return false; }
+        await client.query("INSERT INTO pp_rate_limits(key, attempted_at) VALUES($1,$2)", [key, now]);
+        await client.query("DELETE FROM pp_rate_limits WHERE attempted_at < $1", [now - 24 * 60 * 60 * 1000]);
+        await client.query("COMMIT");
+        return true;
+      } catch (error) {
+        try { await client.query("ROLLBACK"); } catch (_) {}
+        throw error;
+      } finally { client.release(); }
+    },
     async putBackup(meta, buf) { await init(); await pool.query("INSERT INTO pp_backups(id,meta,data) VALUES($1,$2::jsonb,$3) ON CONFLICT (id) DO UPDATE SET meta=EXCLUDED.meta, data=EXCLUDED.data", [meta.id, JSON.stringify(meta), buf]); },
     async listBackups() { await init(); const r = await pool.query("SELECT meta FROM pp_backups ORDER BY created_at DESC"); return r.rows.map(x => x.meta); },
     async getBackup(id) { await init(); const r = await pool.query("SELECT data FROM pp_backups WHERE id=$1", [id]); return r.rows[0] ? r.rows[0].data : null; },
