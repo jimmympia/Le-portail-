@@ -258,6 +258,10 @@ async function request(path, method, body, token) {
         headers: { authorization: 'Bearer ' + parent }
       });
       assert.equal(staleFinance.status, 403, 'un ancien rattachement GESCO révoqué ne permet plus de consulter les finances');
+      const staleContacts = await fetch(base + '/api/integrations/gesco/children/9001/teacher-contacts', { headers: { authorization: 'Bearer ' + parent } });
+      assert.equal(staleContacts.status, 403, 'un ancien rattachement GESCO révoqué ne permet plus de consulter les contacts enseignants');
+      const staleTimetable = await fetch(base + '/api/integrations/gesco/children/9001/timetable', { headers: { authorization: 'Bearer ' + parent } });
+      assert.equal(staleTimetable.status, 403, 'un ancien rattachement GESCO révoqué ne permet plus de consulter l’emploi du temps');
       assert.equal(staleLinkUpstreamCalls, 0, 'aucune requête GESCO ne part avec un ancien rattachement');
     } finally {
       global.fetch = staleLinkFetch;
