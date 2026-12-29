@@ -829,6 +829,74 @@ async function route(req, res, url, body, ip) {
       }))
     };
   }
+
+  const gescoBulletinMatch = /^\/api\/integrations\/gesco\/children\/([^/]+)\/report-cards\/sequences\/([^/]+)$/.exec(p);
+  if (gescoBulletinMatch && m === 'GET') {
+    need(acc.role === 'parent', 403, 'Consultation réservée au compte parent');
+    const ctx = ctxFor(acc);
+    need(ctx.me && Array.isArray(ctx.me.children), 403, 'Dossier parent introuvable');
+    const studentId = decodeURIComponent(gescoBulletinMatch[1]);
+    const sequenceNumber = Number(gescoBulletinMatch[2]);
+    need(/^\d+$/.test(studentId) && Number(studentId) > 0, 400, 'Identifiant élève invalide');
+    need(Number.isInteger(sequenceNumber) && sequenceNumber >= 1 && sequenceNumber <= 6, 400, 'Numéro de séquence invalide');
+
+    const child = ctx.me.children.find(item => item && typeof item === 'object' &&
+      String(item.gescoStudentId || '') === studentId && item.gescoSchoolYearId);
+    need(child, 403, 'Cet élève n’est pas associé à votre compte parent dans GESCO');
+
+    const gescoBaseUrl = String(process.env.GESCO_API_URL || '').trim();
+    const sharedSecret = String(process.env.PORTAL_GESCO_SHARED_SECRET || '');
+    need(gescoBaseUrl, 503, 'Connexion à GESCO non configurée');
+    need(Buffer.byteLength(sharedSecret, 'utf8') >= 32, 503, 'Secret de connexion à GESCO non configuré');
+
+    let endpoint;
+    try {
+      endpoint = new URL('/api/integrations/portal/students/' + encodeURIComponent(studentId) +
+        '/report-cards/sequences/' + sequenceNumber, gescoBaseUrl);
+      need(['http:', 'https:'].includes(endpoint.protocol) && !endpoint.username && !endpoint.password, 503, 'Adresse de GESCO invalide');
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      throw new HttpError(503, 'Adresse de GESCO invalide');
+    }
+    endpoint.searchParams.set('schoolYearId', String(child.gescoSchoolYearId));
+
+    const issuedAt = Math.floor(Date.now() / 1000);
+    const claims = {
+      iss: 'le-portail',
+      aud: 'gesco',
+      sub: String(acc.refId),
+      student_id: Number(studentId),
+      scope: 'report-cards:sequence:read',
+      jti: crypto.randomUUID(),
+      iat: issuedAt,
+      exp: issuedAt + 90
+    };
+    const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const unsigned = encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode(claims);
+    const signature = crypto.createHmac('sha256', sharedSecret).update(unsigned).digest('base64url');
+    const assertion = unsigned + '.' + signature;
+
+    let upstream;
+    try {
+      upstream = await fetch(endpoint, {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + assertion, Accept: 'application/json' },
+        signal: AbortSignal.timeout(7000)
+      });
+    } catch (error) {
+      throw new HttpError(502, 'GESCO est momentanément inaccessible');
+    }
+    if (upstream.status === 404) throw new HttpError(404, 'Ce bulletin séquentiel n’est pas encore publié ou disponible');
+    if (!upstream.ok) {
+      if (upstream.status === 401 || upstream.status === 503) throw new HttpError(503, 'La connexion sécurisée avec GESCO doit être vérifiée');
+      throw new HttpError(502, 'La récupération du bulletin GESCO a échoué');
+    }
+    let payload;
+    try { payload = await upstream.json(); }
+    catch { throw new HttpError(502, 'Réponse GESCO invalide'); }
+    need(payload && payload.reportCard, 502, 'Bulletin GESCO invalide');
+    return { reportCard: payload.reportCard };
+  }
   if (p === '/api/sync' && m === 'POST') { const out = sync(acc, body); if (acc.role === 'admin') gcFiles().catch(() => {}); return out; }
   if (p === '/api/messages' && m === 'POST') return publishMessage(acc, body);
   let mm = /^\/api\/messages\/([^/]+)\/read$/.exec(p);
