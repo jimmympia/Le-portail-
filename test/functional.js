@@ -115,7 +115,7 @@ async function request(path, method, body, token) {
       assert.equal(upstreamCalls.length, 4, 'GESCO est appelé uniquement pour les quatre ressources autorisées');
 
       // Une année scolaire doit être un entier positif, jamais une chaîne coercible.
-      const linkedChild = _db.state.parents.find(item => item.id === 101).children[0];
+      const linkedChild = _db().state.parents.find(item => item.id === 101).children[0];
       const validSchoolYearId = linkedChild.gescoSchoolYearId;
       linkedChild.gescoSchoolYearId = '2026';
       const invalidYearBulletin = await fetch(base + '/api/integrations/gesco/children/9001/report-cards/sequences/2', {
