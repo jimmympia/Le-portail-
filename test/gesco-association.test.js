@@ -1,0 +1,43 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
+const start = html.indexOf('function collectChildren(){');
+assert.notEqual(start, -1, 'collectChildren doit exister');
+const end = html.indexOf('\n}\n', start);
+assert.notEqual(end, -1, 'collectChildren doit être une fonction complète');
+const source = html.slice(start, end + 3);
+
+function runCollect(yearValue) {
+  const calls = [];
+  const fields = {
+    '.child-name': [{ value: 'Élève Test' }],
+    '.child-class': [{ value: '6e A' }],
+    '.child-gesco-id': [{ value: '9001', dataset: { verified: 'true', legacyId: '' } }],
+    '.child-gesco-year-id': [{ value: yearValue }]
+  };
+  const context = {
+    document: { querySelectorAll: selector => fields[selector] || [] },
+    toast: message => calls.push(message),
+    Number,
+    String
+  };
+  const result = vm.runInNewContext(source + '\ncollectChildren();', context);
+  return { result, calls };
+}
+
+const valid = runCollect('2026');
+assert.equal(valid.result.length, 1);
+assert.equal(valid.result[0].gescoStudentId, '9001');
+assert.equal(valid.result[0].gescoSchoolYearId, 2026);
+assert.equal(typeof valid.result[0].gescoSchoolYearId, 'number',
+  'l’année scolaire doit être enregistrée comme entier pour le contrôle serveur');
+
+const invalid = runCollect('année-invalide');
+assert.equal(invalid.result.length, 1);
+assert.equal(invalid.result[0].gescoStudentId, undefined,
+  'un identifiant GESCO ne doit pas être confirmé sans année scolaire valide');
+assert.equal(invalid.calls.length, 1);
+console.log('Association GESCO parent-enfant : tests réussis.');
