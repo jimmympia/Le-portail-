@@ -73,6 +73,8 @@ async function request(path, method, body, token) {
       baseRevision: 0,
       state: {
         parents: [{ id: 101, name: 'Parent Test', phone: '699000101', children: [{ name: 'Élève Test', className: '6e', gescoStudentId: 9001, gescoSchoolYearId: 2026 }] }, { id: 102, name: 'Autre Parent', phone: '699000102', children: [{ name: 'Autre Élève', className: '5e', gescoStudentId: 9002, gescoSchoolYearId: 2026 }] }],
+        classes: [{ id: 1, name: '6e' }, { id: 2, name: '5e' }],
+        staff: [{ id: 201, name: 'Vice Test', phone: '699000201', role: 'vice' }],
         messages: [], bulletinRequests: [], bulletins: [], bulletinHistory: [],
         grades: [], absences: [], annonces: [
           { id: 'ann-all', title: 'Annonce générale', body: 'Tous les parents', target: 'Tous', byAcc: 'admin' },
@@ -86,6 +88,23 @@ async function request(path, method, body, token) {
     const parent = parentSetup.token;
     const otherParentSetup = await request('/api/auth/setup', 'POST', { username: 'Autre Parent', pin: '8462' });
     const otherParent = otherParentSetup.token;
+    const viceSetup = await request('/api/auth/setup', 'POST', { username: 'Vice Test', pin: '9573' });
+    const vice = viceSetup.token;
+    const announcementWrite = await request('/api/sync', 'POST', {
+      baseRevision: 1,
+      state: { annonces: [
+        { id: 'ann-valid-supervisor', title: 'Annonce valide', body: 'Information pour la 6e', target: '6e', byAcc: 'admin', by: 'Usurpateur' },
+        { id: 'ann-invalid-class', title: 'Annonce invalide', body: 'Classe inconnue', target: 'Classe fantôme' },
+        { id: 'ann-empty-title', title: '   ', body: 'Titre vide', target: 'Tous' }
+      ] }
+    }, vice);
+    assert.ok(announcementWrite.state.annonces.some(x => x.id === 'ann-valid-supervisor' && x.byAcc === 'staff:201' && x.by === 'Vice-principal'), 'l’identité de l’auteur d’une annonce est imposée par le serveur');
+    assert.ok(!announcementWrite.state.annonces.some(x => ['ann-invalid-class', 'ann-empty-title'].includes(x.id)), 'une annonce visant une classe inconnue ou sans titre est refusée');
+    const invalidAnnouncementUpdate = await request('/api/sync', 'POST', {
+      baseRevision: announcementWrite.revision,
+      state: { annonces: [{ id: 'ann-valid-supervisor', title: 'Annonce modifiée', body: 'Tentative de cible invalide', target: 'Classe fantôme' }] }
+    }, vice);
+    assert.equal(invalidAnnouncementUpdate.state.annonces.find(x => x.id === 'ann-valid-supervisor').target, '6e', 'une modification ne peut pas affecter une annonce à une classe inexistante');
     const parentAnnouncements = await request('/api/sync', 'POST', { baseRevision: 1, state: {} }, parent);
     const otherParentAnnouncements = await request('/api/sync', 'POST', { baseRevision: 1, state: {} }, otherParent);
     assert.deepEqual(parentAnnouncements.state.annonces.map(x => x.id).sort(), ['ann-6e', 'ann-all'], 'un parent ne reçoit que les annonces générales et celles de ses classes');
