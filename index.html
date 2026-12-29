@@ -3633,6 +3633,11 @@ function parents(){
       </div>
     </div>
     <div class="panel">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <button class="btn secondary" type="button" onclick="portalReconcileAllGescoLinks(this)">🔎 Vérifier tous les rattachements GESCO</button>
+      </div>
+      <p class="muted">Contrôle en lecture seule de tous les liens renseignés. Aucun rattachement ne sera modifié automatiquement.</p>
+      <div id="gescoReconciliationResults" aria-live="polite"></div>
       <div class="field"><label>Rechercher un parent, un élève ou une classe</label>
         <input id="parentSearch" oninput="filterParents()" placeholder="Ex. Dupont, 6e A...">
       </div>
@@ -3697,6 +3702,51 @@ async function portalCheckGescoLink(parentId, childIndex, button){
     toast("Vérification GESCO impossible");
   }finally{if(button){button.disabled=false;button.textContent="Vérifier le lien GESCO"}}
 }
+async function portalReconcileAllGescoLinks(button){
+  if(typeof requireSession==="function"&&!requireSession())return;
+  if(typeof isAdmin==="function"&&!isAdmin())return toast("Vérification réservée à l’administration");
+  var links=[];
+  (state.parents||[]).forEach(function(p){
+    (Array.isArray(p.children)?p.children:[]).forEach(function(child,index){
+      if(Number.isSafeInteger(child.gescoStudentId)&&child.gescoStudentId>0&&Number.isSafeInteger(child.gescoSchoolYearId)&&child.gescoSchoolYearId>0)
+        links.push({parentId:String(p.id),parentName:p.name||"Parent #"+p.id,childName:child.name||"Élève",className:child.className||"",childIndex:index,studentId:child.gescoStudentId,yearId:child.gescoSchoolYearId});
+    });
+  });
+  var panel=document.getElementById("gescoReconciliationResults");
+  if(!panel)return;
+  panel.replaceChildren();
+  if(!links.length){panel.textContent="Aucun rattachement GESCO renseigné à vérifier.";return;}
+  if(links.length>250){panel.textContent="Contrôle interrompu : "+links.length+" liens trouvés. Limite de sécurité : 250 par opération.";return;}
+  if(button){button.disabled=true;button.textContent="Vérification en cours…";}
+  var summary=document.createElement("p");summary.className="muted";summary.textContent="Contrôle séquentiel de "+links.length+" lien(s) auprès de GESCO…";panel.appendChild(summary);
+  var results=document.createElement("div");results.className="list";panel.appendChild(results);
+  var verified=0,mismatch=0,errors=0;
+  for(var i=0;i<links.length;i++){
+    var link=links[i],item=document.createElement("div");item.className="item";
+    var title=document.createElement("b");title.textContent=link.childName+" · "+link.className;item.appendChild(title);
+    var detail=document.createElement("p");detail.className="muted";detail.textContent=link.parentName+" · élève GESCO #"+link.studentId+" · année #"+link.yearId;item.appendChild(detail);
+    try{
+      var result=await apiRequest("/api/admin/gesco-links/check",{method:"POST",body:JSON.stringify({parentId:link.parentId,childIndex:link.childIndex})});
+      var check=result&&result.check||{},current=check.currentActiveEnrollment;
+      var status=document.createElement("p");
+      if(result.status==="verified"){verified++;status.className="gesco41-ok";status.textContent="✓ Conforme à l’inscription active GESCO";}
+      else{mismatch++;status.className="gesco41-bad";status.textContent="⚠ Écart détecté";}
+      if(current)status.textContent+=" · année/classe actuelle : "+String(current.schoolYear||current.schoolYearId||"—")+" / "+String(current.className||"—");
+      else status.textContent+=" · aucune inscription active actuelle retournée";
+      item.appendChild(status);
+      if(result.status!=="verified"){
+        var repair=document.createElement("button");repair.type="button";repair.className="btn primary";repair.textContent="Examiner / corriger le rattachement";
+        repair.addEventListener("click",function(id){return function(){editParent(Number(id));};}(link.parentId));item.appendChild(repair);
+      }
+    }catch(e){errors++;var err=document.createElement("p");err.className="gesco41-bad";err.textContent="Vérification impossible : "+String(e&&e.message||e)+" · aucun lien modifié.";item.appendChild(err);}
+    results.appendChild(item);
+    summary.textContent="Progression : "+(i+1)+"/"+links.length+" · conformes "+verified+" · écarts "+mismatch+" · erreurs "+errors;
+  }
+  var note=document.createElement("p");note.className="muted";note.textContent="Bilan terminé. Vérification en lecture seule : aucun rattachement n’a été modifié automatiquement.";panel.appendChild(note);
+  if(button){button.disabled=false;button.textContent="🔎 Vérifier tous les rattachements GESCO";}
+  toast("Réconciliation terminée : "+mismatch+" écart(s), "+errors+" erreur(s)");
+}
+window.portalReconcileAllGescoLinks=portalReconcileAllGescoLinks;
 window.portalCheckGescoLink=portalCheckGescoLink;
 
 function filterParents(){
