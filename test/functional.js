@@ -239,6 +239,32 @@ async function request(path, method, body, token) {
     const parentAuditView = await request('/api/sync', 'POST', { baseRevision: changedLinkSync.revision, state: { messages: [sent] } }, parent);
     assert.equal(parentAuditView.state.parentLinkAudit, undefined, 'le journal des rattachements reste invisible au parent');
 
+    // Un ancien identifiant GESCO ne reste pas accessible après modification du rattachement.
+    process.env.GESCO_API_URL = 'https://gesco.test';
+    process.env.PORTAL_GESCO_SHARED_SECRET = 'test-secret-for-portal-gesco-integration-32-bytes-minimum';
+    const staleLinkFetch = global.fetch;
+    let staleLinkUpstreamCalls = 0;
+    global.fetch = async (url, options) => {
+      if (String(url).startsWith(base)) return staleLinkFetch(url, options);
+      staleLinkUpstreamCalls++;
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    try {
+      const staleBulletin = await fetch(base + '/api/integrations/gesco/children/9001/report-cards/sequences/2', {
+        headers: { authorization: 'Bearer ' + parent }
+      });
+      assert.equal(staleBulletin.status, 403, 'un ancien rattachement GESCO révoqué ne permet plus de consulter les bulletins');
+      const staleFinance = await fetch(base + '/api/integrations/gesco/children/9001/financial-account', {
+        headers: { authorization: 'Bearer ' + parent }
+      });
+      assert.equal(staleFinance.status, 403, 'un ancien rattachement GESCO révoqué ne permet plus de consulter les finances');
+      assert.equal(staleLinkUpstreamCalls, 0, 'aucune requête GESCO ne part avec un ancien rattachement');
+    } finally {
+      global.fetch = staleLinkFetch;
+      delete process.env.GESCO_API_URL;
+      delete process.env.PORTAL_GESCO_SHARED_SECRET;
+    }
+
     // Vérification ponctuelle et sécurisée du lien GESCO réservée à l'administration.
     process.env.GESCO_API_URL = 'https://gesco.test';
     process.env.PORTAL_GESCO_SHARED_SECRET = 'test-secret-for-portal-gesco-integration-32-bytes-minimum';
