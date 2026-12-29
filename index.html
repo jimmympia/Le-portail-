@@ -3677,7 +3677,7 @@ function newParent(){
     + '<div class="grid2 child-row" style="margin-bottom:8px">'
     + '<div class="field" style="margin:0"><label>Nom de l\'élève</label><input class="child-name" placeholder="Nom élève"></div>'
     + '<div class="field" style="margin:0"><label>Classe</label><select class="child-class">' + classOpts + '</select></div>'
-    + '<div class="field" style="margin:0;grid-column:1/-1"><label>Identifiant élève GESCO (facultatif)</label><input class="child-gesco-id" placeholder="À renseigner après synchronisation"></div>'
+    + gescoStudentSearchMarkup("")
     + '</div></div>'
     + '<button class="btn secondary" type="button" onclick="addChildRow()" style="margin:8px 0">+ Ajouter un élève</button>'
     + '<div style="margin-top:14px">'
@@ -3685,6 +3685,80 @@ function newParent(){
     + '<button class="btn secondary" onclick="go(\'parents\')">Annuler</button>'
     + '</div></div>';
 }
+
+
+function gescoStudentSearchMarkup(existingId) {
+  var oldId = String(existingId || "").trim();
+  return '<div class="field" style="margin:0;grid-column:1/-1">'
+    + '<label>Associer à un élève de GESCO</label>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
+    + '<input class="child-gesco-query" placeholder="Matricule, nom, prénom ou classe" style="flex:1;min-width:180px">'
+    + '<button class="btn secondary" type="button" onclick="searchGescoStudents(this)">Rechercher</button></div>'
+    + '<select class="child-gesco-results" style="width:100%;margin-top:8px" onchange="selectGescoStudent(this)"><option value="">Sélectionnez un résultat après recherche</option></select>'
+    + '<input class="child-gesco-id" type="hidden" value="' + esc(oldId) + '">'
+    + '<small class="muted child-gesco-status">' + (oldId ? 'Identifiant GESCO déjà enregistré : ' + esc(oldId) + '. Recherchez l’élève pour confirmer ou remplacer ce lien.' : 'Aucun élève GESCO associé pour le moment.') + '</small></div>';
+}
+async function searchGescoStudents(button) {
+  var row = button && button.closest ? button.closest(".child-row") : null;
+  if (!row) return;
+  var query = row.querySelector(".child-gesco-query");
+  var select = row.querySelector(".child-gesco-results");
+  var status = row.querySelector(".child-gesco-status");
+  var q = query ? query.value.trim() : "";
+  if (q.length < 2) return toast("Saisissez au moins deux caractères");
+  button.disabled = true;
+  button.textContent = "Recherche…";
+  try {
+    var result = await serverRequest("/api/integrations/gesco/students/search?q=" + encodeURIComponent(q));
+    var students = result && Array.isArray(result.students) ? result.students : [];
+    select.innerHTML = "";
+    var first = document.createElement("option");
+    first.value = "";
+    first.textContent = students.length ? "Choisir l’élève correspondant" : "Aucun élève trouvé";
+    select.appendChild(first);
+    students.forEach(function(student) {
+      var option = document.createElement("option");
+      option.value = String(student.id);
+      option.textContent = [student.studentNumber, student.lastName, student.firstNames, student.className].filter(Boolean).join(" — ");
+      option.dataset.name = [student.lastName, student.firstNames].filter(Boolean).join(" ");
+      option.dataset.className = student.className || "";
+      option.dataset.schoolYear = student.schoolYear || "";
+      select.appendChild(option);
+    });
+    if (status) status.textContent = students.length ? students.length + " résultat(s). Sélectionnez le bon élève." : "Aucun élève actif correspondant à cette recherche.";
+  } catch (error) {
+    if (status) status.textContent = error && error.message ? error.message : "Recherche GESCO impossible.";
+    toast((error && error.message) || "Recherche GESCO impossible");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Rechercher";
+  }
+}
+function selectGescoStudent(select) {
+  var row = select && select.closest ? select.closest(".child-row") : null;
+  if (!row || !select.value) return;
+  var option = select.options[select.selectedIndex];
+  var id = row.querySelector(".child-gesco-id");
+  var name = row.querySelector(".child-name");
+  var classSelect = row.querySelector(".child-class");
+  var status = row.querySelector(".child-gesco-status");
+  if (id) id.value = select.value;
+  if (name && option.dataset.name) name.value = option.dataset.name;
+  if (classSelect && option.dataset.className) {
+    var found = Array.from(classSelect.options).some(function(item) { return item.value === option.dataset.className; });
+    if (!found) {
+      var added = document.createElement("option");
+      added.value = option.dataset.className;
+      added.textContent = option.dataset.className;
+      classSelect.appendChild(added);
+    }
+    classSelect.value = option.dataset.className;
+  }
+  if (status) status.textContent = "Élève sélectionné : " + option.textContent + (option.dataset.schoolYear ? " — " + option.dataset.schoolYear : "") + ".";
+  toast("Élève GESCO sélectionné");
+}
+window.searchGescoStudents = searchGescoStudents;
+window.selectGescoStudent = selectGescoStudent;
 
 function addChildRow(){
   var classOpts = (state.classes || []).map(function(c){
@@ -3697,7 +3771,7 @@ function addChildRow(){
   row.style.marginBottom = "8px";
   row.innerHTML = '<div class="field" style="margin:0"><label>Nom de l\'élève</label><input class="child-name" placeholder="Nom élève"></div>'
     + '<div class="field" style="margin:0"><label>Classe</label><select class="child-class">' + classOpts + '</select></div>'
-    + '<div class="field" style="margin:0;grid-column:1/-1"><label>Identifiant élève GESCO (facultatif)</label><input class="child-gesco-id" placeholder="À renseigner après synchronisation"></div>';
+    + gescoStudentSearchMarkup("")
   box.appendChild(row);
 }
 
@@ -3759,7 +3833,7 @@ function editParent(id){
     return '<div class="grid2 child-row" style="margin-bottom:8px">'
       + '<div class="field" style="margin:0"><label>Nom de l\'élève</label><input class="child-name" value="' + esc(k.name) + '"></div>'
       + '<div class="field" style="margin:0"><label>Classe</label><select class="child-class">' + classOpts(k.className) + '</select></div>'
-      + '<div class="field" style="margin:0;grid-column:1/-1"><label>Identifiant élève GESCO (facultatif)</label><input class="child-gesco-id" value="' + esc(k.gescoStudentId || "") + '" placeholder="À renseigner après synchronisation"></div>'
+      + gescoStudentSearchMarkup(k.gescoStudentId || "")
       + '</div>';
   }).join("");
 
