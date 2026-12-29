@@ -8,6 +8,7 @@ function harness() {
   const listeners = new Map();
   const calls = { match: [], put: [], fetch: [] };
   const cachedResponse = { source: 'cache' };
+  let offline = false;
   const cache = {
     addAll: async () => {},
     put: async (key, value) => { calls.put.push(String(key)); },
@@ -27,12 +28,13 @@ function harness() {
   };
   const fetch = async request => {
     calls.fetch.push(request.url);
+    if (offline) throw new Error('offline');
     return { ok: true, type: 'basic', clone() { return this; } };
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../sw.js'), 'utf8'), {
     self, caches, fetch, URL, Promise, Set,
   });
-  return { listeners, calls, cachedResponse };
+  return { listeners, calls, cachedResponse, setOffline(value) { offline = value; } };
 }
 
 function dispatchFetch(h, url, options = {}) {
@@ -75,4 +77,9 @@ test('la navigation utilise le réseau puis retombe sur la coque hors ligne', as
   await result.response;
   assert.deepEqual(h.calls.fetch, ['https://portail.test/une-route']);
   assert.deepEqual(h.calls.match, []);
+
+  h.setOffline(true);
+  const offline = dispatchFetch(h, 'https://portail.test/une-route', { mode: 'navigate' });
+  assert.equal(await offline.response, h.cachedResponse);
+  assert.deepEqual(h.calls.match, ['./index.html']);
 });
