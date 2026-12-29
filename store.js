@@ -75,6 +75,7 @@ function pgStore(url) {
     await pool.query("CREATE TABLE IF NOT EXISTS pp_backups (id text PRIMARY KEY, meta jsonb NOT NULL, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())");
     await pool.query("CREATE TABLE IF NOT EXISTS pp_rate_limits (key text NOT NULL, attempted_at bigint NOT NULL)");
     await pool.query("CREATE INDEX IF NOT EXISTS pp_rate_limits_key_time_idx ON pp_rate_limits(key, attempted_at)");
+    await pool.query("CREATE INDEX IF NOT EXISTS pp_rate_limits_time_idx ON pp_rate_limits(attempted_at)");
     ready = true;
   };
   const write = async () => {
