@@ -243,6 +243,20 @@ function mergeRecord(key, old, inc) {
 const MUT_MSG = ['read', 'readBy', 'readAt', 'deliveryStatus', 'deliveredAt', 'sentAt', 'starred'];
 const pick = (src, fields) => { const o = {}; fields.forEach(f => { if (src[f] !== undefined) o[f] = src[f]; }); return o; };
 
+/* Journal serveur append-only : aucune copie du contenu des messages n'est conservée. */
+function appendMessageAudit(event, data, ctx, details) {
+  if (!Array.isArray(db.state.messageAudit)) db.state.messageAudit = [];
+  db.state.messageAudit.push({
+    id: crypto.randomBytes(12).toString('hex'), event,
+    messageId: data && data.messageId != null ? String(data.messageId) : null,
+    conversationKey: data && data.conversationKey != null ? String(data.conversationKey).slice(0, 180) : null,
+    actorRole: ctx && ctx.role || 'system',
+    actorId: ctx && ctx.ref != null ? String(ctx.ref) : (ctx && ctx.acc ? String(ctx.acc.id) : 'system'),
+    details: isObj(details) ? details : {}, at: new Date().toISOString()
+  });
+  if (db.state.messageAudit.length > 50000) db.state.messageAudit.splice(0, db.state.messageAudit.length - 50000);
+}
+
 /* Identifiant d'expéditeur : accepte 12 ou "teacher:12" / "supervisor:1". */
 const idIs = (v, role, ref) => String(v) === String(ref) || String(v) === role + ':' + ref;
 
@@ -262,7 +276,10 @@ function cleanAttach(att, acc) {
 /* Renvoie l'enregistrement fusionné, ou null si l'écriture n'est pas autorisée. */
 function authorize(key, old, raw, ctx) {
   const role = ctx.role, ref = ctx.ref;
-  if (role === 'admin') return mergeRecord(key, old, raw);
+  if (role === 'admin') {
+    if (key === 'messages' && old) return mergeRecord(key, old, pick(raw, MUT_MSG));
+    return mergeRecord(key, old, raw);
+  }
   switch (key) {
     case 'messages': {
       if (old) { if (!visibleMsg(old, ctx)) return null; return mergeRecord(key, old, pick(raw, MUT_MSG)); }
@@ -364,9 +381,20 @@ function mergeShared(key, postedArr, ctx, base, allowDelete, rev) {
     const res = authorize(key, old, raw, ctx);
     if (!res) continue;
     if (res._replaces) { res._replaces.forEach(x => map.delete(String(x))); delete res._replaces; }
-    if (!old || !same(old, res)) { res._rev = rev; map.set(id, res); changed = true; }
+    if (!old || !same(old, res)) {
+      res._rev = rev; map.set(id, res); changed = true;
+      if (key === 'messages') {
+        if (!old) appendMessageAudit('message_created', { messageId: id, conversationKey: res.threadId || res.conversationId || res.parentId || res.groupId || null }, ctx, { senderRole: res.senderRole || ctx.role });
+        else if (!!old.read !== !!res.read || JSON.stringify(old.readBy || {}) !== JSON.stringify(res.readBy || {}) || old.deliveryStatus !== res.deliveryStatus) {
+          const event = !!res.read && !old.read ? 'message_read' : 'message_receipt_updated';
+          appendMessageAudit(event, { messageId: id, conversationKey: res.threadId || res.conversationId || res.parentId || res.groupId || null }, ctx, { read: !!res.read, deliveryStatus: res.deliveryStatus || null });
+        }
+      }
+    }
   }
-  if (allowDelete) for (const [id, r] of map) if (!postedIds.has(id) && (r._rev || 0) <= base) { map.delete(id); changed = true; }
+  /* Les messages sont des pièces de correspondance : leur absence d'une synchronisation
+     * (suppression locale, appareil ancien ou conflit de révision) ne vaut jamais suppression serveur. */
+  if (allowDelete && key !== 'messages') for (const [id, r] of map) if (!postedIds.has(id) && (r._rev || 0) <= base) { map.delete(id); changed = true; }
   if (map.size > MAX_RECORDS) return false;
   db.state[key] = [...map.values()];
   return changed;
@@ -381,6 +409,7 @@ function viewFor(ctx) {
   if (role === 'admin') {
     ARRAY_ADMIN.forEach(k => { out[k] = A(k); });
     OBJECT_ADMIN.forEach(k => { if (isObj(st[k])) out[k] = st[k]; });
+    out.messageAudit = Array.isArray(st.messageAudit) ? st.messageAudit : [];
     SHARED.forEach(k => { out[k] = A(k); });
     return out;
   }
@@ -502,7 +531,16 @@ function sync(acc, body) {
     else {
       let adminChanged = false;
       ARRAY_ADMIN.forEach(k => { if (Array.isArray(posted[k]) && posted[k].length <= MAX_RECORDS && JSON.stringify(posted[k]) !== JSON.stringify(db.state[k] || [])) { db.state[k] = posted[k]; adminChanged = true; } });
-      OBJECT_ADMIN.forEach(k => { if (isObj(posted[k]) && JSON.stringify(posted[k]) !== JSON.stringify(db.state[k] || {})) { db.state[k] = posted[k]; adminChanged = true; } });
+      OBJECT_ADMIN.forEach(k => { if (isObj(posted[k]) && JSON.stringify(posted[k]) !== JSON.stringify(db.state[k] || {})) {
+        if (k === 'messageCases') {
+          const before = db.state.messageCases || {};
+          for (const key of new Set([...Object.keys(before), ...Object.keys(posted[k])])) {
+            const a = before[key] || {}, b = posted[k][key] || {};
+            if (a.status !== b.status || a.priority !== b.priority) appendMessageAudit('case_updated', { conversationKey: key }, ctx, { status: b.status || 'open', priority: b.priority || 'normal' });
+          }
+        }
+        db.state[k] = posted[k]; adminChanged = true;
+      } });
       if (adminChanged) { db.adminRevision = rev; changed = true; autoProvision(); }
       else if (seed) autoProvision();
     }
