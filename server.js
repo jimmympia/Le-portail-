@@ -380,7 +380,11 @@ function authorize(key, old, raw, ctx) {
     }
     case 'bulletinHistory': {
       if (old) return null;
-      if (role === 'parent' && String(raw.parentId) !== String(ref)) return null;
+      if (role === 'parent') {
+        if (String(raw.parentId) !== String(ref)) return null;
+      } else if (role === 'teacher') {
+        if (String(raw.teacherId) !== String(ref) && String(raw.forwardedBy) !== String(ref)) return null;
+      } else return null;
       if (JSON.stringify(raw).length > 5000) return null;
       return Object.assign({}, raw);
     }
