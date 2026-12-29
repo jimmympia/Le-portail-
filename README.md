@@ -127,3 +127,20 @@ Le serveur du Portail peut interroger la recherche d'élèves GESCO depuis une r
 - Le Portail signe une assertion HS256 de courte durée (90 secondes), puis appelle GESCO côté serveur. Le secret partagé n'est jamais exposé au navigateur.
 - GESCO ne retourne que les bulletins séquentiels publiés (séquences 1 à 6) et journalise la consultation. Les bulletins trimestriels et annuels ne sont pas ouverts par cette route.
 - L'interface parent affiche les séquences GESCO et prépare une version imprimable ; le parent peut choisir « Imprimer / Enregistrer en PDF ». Le circuit PDF déjà présent dans le Portail reste disponible et n'est pas remplacé.
+
+
+### Consultation du compte financier GESCO
+
+Le parent authentifié peut consulter le compte financier de chacun de ses enfants déjà associé à un identifiant GESCO confirmé :
+
+- `GET /api/integrations/gesco/children/:studentId/financial-account`
+- Le serveur vérifie le rôle parent, l'association parent-enfant et l'année GESCO enregistrée sur cette association.
+- Une assertion HS256 à usage court porte le périmètre `finance:student-account:read`. GESCO renvoie les frais, les paiements enregistrés et le solde de l'année scolaire.
+- La consultation est journalisée dans GESCO. Le Portail ne reçoit aucun droit de modifier les frais ou les paiements.
+
+### Consultation de l'emploi du temps
+
+- `GET /api/integrations/gesco/children/:studentId/timetable`
+- L'accès est soumis à la même vérification parent-enfant et à une assertion distincte `timetable:student:read`.
+- GESCO détermine lui-même la classe à partir de l'inscription active de l'élève pour l'année demandée ; le navigateur ne peut pas choisir une autre classe.
+- L'emploi du temps est lu depuis GESCO et la consultation est auditée. Les modifications restent réservées aux utilisateurs autorisés dans GESCO.
