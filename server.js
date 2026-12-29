@@ -7,6 +7,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { createStore } = require('./store');
 const push = require('./push');
+const { createAttemptStore } = require('./login-attempts');
 
 const VERSION = '1.2.0';
 const SERVICE = 'portail-parents-server';
@@ -146,12 +147,12 @@ function ensureAdmin() {
 }
 
 /* ---------- sessions et limitation de débit ---------- */
-const attempts = new Map();
+const attempts = createAttemptStore();
 async function allowParentMessage(acc) {
   return store.consumeRateLimit('parent-message:' + String(acc.id), Date.now(), 10 * 60 * 1000, 5);
 }
-function tooMany(key, max = 8, win = 10 * 60 * 1000) { const a = attempts.get(key); return !!(a && a.n >= max && Date.now() - a.t < win); }
-function noteFail(key, win = 10 * 60 * 1000) { const a = attempts.get(key); if (!a || Date.now() - a.t > win) attempts.set(key, { n: 1, t: Date.now() }); else a.n++; }
+function tooMany(key, max = 8, win = 10 * 60 * 1000) { return attempts.isBlocked(key, max, win); }
+function noteFail(key, win = 10 * 60 * 1000) { attempts.recordFailure(key, win); }
 function newSession(acc) {
   const token = crypto.randomBytes(32).toString('base64url');
   const now = Date.now();
@@ -510,8 +511,8 @@ function login(body, ip) {
     noteFail(k1); noteFail(k2, 15 * 60 * 1000); throw new HttpError(401, 'Identifiants incorrects');
   }
   const matched = ok[0];
-  attempts.delete(k1);
-  attempts.delete(k2);
+  attempts.clear(k1);
+  attempts.clear(k2);
   if (matched.cred.scheme !== 'scrypt') matched.cred = hashPw(pw);   // montée en gamme du hachage
   const token = newSession(matched);
   persist();
@@ -548,7 +549,7 @@ function setupPin(body, ip) {
   if (c.length > 1) throw new HttpError(409, 'Plusieurs comptes portent ce nom : contactez l’administration');
   const a = c[0];
   a.cred = hashPw(pin); a.pending = false;
-  attempts.delete(lk);
+  attempts.clear(lk);
   const token = newSession(a);
   persist();
   return { token, expiresIn: SESSION_TTL, user: publicUser(a) };
