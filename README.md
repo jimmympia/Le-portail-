@@ -144,3 +144,12 @@ Le parent authentifié peut consulter le compte financier de chacun de ses enfan
 - L'accès est soumis à la même vérification parent-enfant et à une assertion distincte `timetable:student:read`.
 - GESCO détermine lui-même la classe à partir de l'inscription active de l'élève pour l'année demandée ; le navigateur ne peut pas choisir une autre classe.
 - L'emploi du temps est lu depuis GESCO et la consultation est auditée. Les modifications restent réservées aux utilisateurs autorisés dans GESCO.
+
+
+### Coordonnées des enseignants de l'enfant
+
+- `GET /api/integrations/gesco/children/:studentId/teacher-contacts`
+- Réservé au parent authentifié et aux enfants associés dans son dossier Portail avec un identifiant GESCO confirmé.
+- Le serveur du Portail signe une assertion courte avec le périmètre `teacher-contacts:class:read`. GESCO détermine la classe depuis l'inscription officielle et retourne uniquement les enseignants actifs affectés à cette classe pour l'année scolaire concernée.
+- Seuls le nom, la matière/fonction, le téléphone et le courriel professionnels sont affichés. Les données RH privées et les contacts d'urgence ne sont pas transmis.
+- La consultation est inscrite au journal d'audit GESCO.
