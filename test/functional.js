@@ -224,6 +224,50 @@ async function request(path, method, body, token) {
     assert.ok(changedLinkSync.state.parentLinkAudit.some(item => item.parentId === '101' && item.action === 'changed' && item.previousStudentId === '9001' && item.studentId === '9003'), 'le changement de lien GESCO est audité');
     const parentAuditView = await request('/api/sync', 'POST', { baseRevision: changedLinkSync.revision, state: { messages: [sent] } }, parent);
     assert.equal(parentAuditView.state.parentLinkAudit, undefined, 'le journal des rattachements reste invisible au parent');
+
+    // Vérification ponctuelle et sécurisée du lien GESCO réservée à l'administration.
+    process.env.GESCO_API_URL = 'https://gesco.test';
+    process.env.PORTAL_GESCO_SHARED_SECRET = 'test-secret-for-portal-gesco-integration-32-bytes-minimum';
+    const reconciliationFetch = global.fetch;
+    let reconciliationCalls = 0;
+    global.fetch = async (url, options) => {
+      if (String(url).startsWith(base)) return reconciliationFetch(url, options);
+      const parsed = new URL(url);
+      assert.equal(parsed.pathname, '/api/integrations/portal/students/9003/link-status');
+      assert.equal(parsed.searchParams.get('schoolYearId'), '2027');
+      const claims = JSON.parse(Buffer.from(String(options.headers.Authorization).replace(/^Bearer /, '').split('.')[1], 'base64url').toString('utf8'));
+      assert.equal(claims.student_id, 9003);
+      assert.equal(claims.school_year_id, 2027);
+      assert.equal(claims.scope, 'student-link:status:read');
+      assert.ok(claims.exp - claims.iat <= 90);
+      reconciliationCalls++;
+      return new Response(JSON.stringify({
+        studentId: 9003, checkedSchoolYearId: 2027, studentExists: true, studentActive: true,
+        linkedEnrollmentExists: true, linkedEnrollmentStatus: 'enrolled',
+        linkedSchoolYearStatus: 'active', linkedSchoolYear: '2027-2028', linkedClassName: '5e',
+        currentActiveEnrollment: { schoolYearId: 2027, schoolYear: '2027-2028', className: '5e' },
+        matchesCurrentActiveEnrollment: true
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    try {
+      const checked = await request('/api/admin/gesco-links/check', 'POST', { parentId: '101', childIndex: 0 }, admin);
+      assert.equal(checked.status, 'verified');
+      assert.equal(checked.check.currentActiveEnrollment.schoolYearId, 2027);
+      assert.ok(_db().state.parentLinkAudit.some(item => item.action === 'checked' && item.parentId === '101' && item.reconciliationStatus === 'verified'), 'la vérification est journalisée');
+      const parentDeniedCheck = await fetch(base + '/api/admin/gesco-links/check', {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + parent },
+        body: JSON.stringify({ parentId: '101', childIndex: 0 })
+      });
+      assert.equal(parentDeniedCheck.status, 403, 'un parent ne peut pas lancer la réconciliation');
+      const adminMismatch = await request('/api/admin/gesco-links/check', 'POST', { parentId: '101', childIndex: 0 }, admin);
+      assert.equal(adminMismatch.status, 'verified', 'la vérification reste un contrôle en lecture seule');
+      assert.equal(reconciliationCalls, 2, 'seule l’administration déclenche les vérifications GESCO');
+    } finally {
+      global.fetch = reconciliationFetch;
+      delete process.env.GESCO_API_URL;
+      delete process.env.PORTAL_GESCO_SHARED_SECRET;
+    }
+
     const unlinkedParents = JSON.parse(JSON.stringify(changedParents));
     delete unlinkedParents.find(item => String(item.id) === '101').children[0].gescoStudentId;
     delete unlinkedParents.find(item => String(item.id) === '101').children[0].gescoSchoolYearId;
