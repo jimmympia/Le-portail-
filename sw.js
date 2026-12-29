@@ -1,6 +1,7 @@
-/* Portail Parents 2.3.131 — service worker : coque hors ligne, notifications push, jamais l'API en cache */
-const CACHE = 'portail-parents-2-3-131';
+/* Portail Parents 2.3.132 — coque hors ligne, notifications push, jamais les données privées en cache */
+const CACHE = 'portail-parents-2-3-132';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+const SHELL_PATHS = new Set(SHELL.map(path => new URL(path, self.location.href).pathname));
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
@@ -11,12 +12,27 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin || url.pathname.indexOf('/api/') !== -1) return; // serveur central : toujours le réseau
+  if (url.origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return r; }).catch(() => caches.match('./index.html')));
+    e.respondWith(fetch(req).then(r => {
+      if (r && r.ok) {
+        const copy = r.clone();
+        caches.open(CACHE).then(c => c.put('./index.html', copy)).catch(() => {});
+      }
+      return r;
+    }).catch(() => caches.match('./index.html')));
     return;
   }
-  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return r; })));
+  // Seuls les fichiers statiques explicitement listés dans la coque sont mis en cache.
+  // Toute autre URL, même hors /api/, reste exclusivement sur le réseau.
+  if (!SHELL_PATHS.has(url.pathname)) return;
+  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => {
+    if (r && r.ok && r.type !== 'opaque') {
+      const copy = r.clone();
+      caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+    }
+    return r;
+  })));
 });
 
 /* ----- Notifications push ----- */
