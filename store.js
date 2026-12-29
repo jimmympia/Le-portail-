@@ -78,7 +78,7 @@ function fileStore(dir) {
 function pgStore(url) {
   let Pool;
   try { ({ Pool } = require('pg')); } catch (e) { throw new Error("DATABASE_URL défini mais le module 'pg' est absent : lancez 'npm install'."); }
-  const pool = new Pool({ connectionString: url, ssl: process.env.PGSSL === 'disable' ? false : { rejectUnauthorized: false }, max: 3 });
+  const pool = new Pool({ connectionString: url, ssl: process.env.PGSSL === 'disable' ? false : { rejectUnauthorized: true }, max: 3 });
   let current = null, ready = false;
   const init = async () => {
     if (ready) return;
