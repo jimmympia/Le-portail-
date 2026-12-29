@@ -21,7 +21,7 @@ const ROOT_ALLOWED = new Set(['index.html', 'manifest.json', 'sw.js', 'icon-192.
 
 /* ---------- jeux de clés synchronisées ---------- */
 const ARRAY_ADMIN = ['teachers', 'parents', 'classes', 'subjects', 'sequences', 'templates', 'events', 'students', 'staff'];
-const OBJECT_ADMIN = ['classPrincipals', 'supervisor', 'profiles', 'smsSettings', 'whatsappSettings', 'school'];
+const OBJECT_ADMIN = ['classPrincipals', 'supervisor', 'profiles', 'smsSettings', 'whatsappSettings', 'school', 'messageCases'];
 const SHARED = ['messages', 'bulletins', 'bulletinRequests', 'bulletinHistory', 'grades', 'absences', 'annonces', 'profileRequests'];
 /* Personnel de direction : droits de chaque fonction (surveillant = compte historique). vie : 'write' (saisie) ou 'read' (lecture) */
 const STAFF_ROLES = {
