@@ -969,9 +969,12 @@ async function route(req, res, url, body, ip) {
     const studentId = decodeURIComponent(gescoParentDataMatch[1]);
     const resource = gescoParentDataMatch[2];
     need(/^\d+$/.test(studentId) && Number(studentId) > 0, 400, 'Identifiant élève invalide');
+    need(Number.isSafeInteger(Number(studentId)) && Number(studentId) > 0, 400, 'Identifiant élève invalide');
     const child = ctx.me.children.find(item => item && typeof item === 'object' &&
-      String(item.gescoStudentId || '') === studentId && item.gescoSchoolYearId);
+      String(item.gescoStudentId || '') === studentId);
     need(child, 403, 'Cet élève n’est pas associé à votre compte parent dans GESCO');
+    need(Number.isSafeInteger(child.gescoSchoolYearId) && child.gescoSchoolYearId > 0,
+      403, 'Année scolaire GESCO invalide pour cet élève');
 
     const gescoBaseUrl = String(process.env.GESCO_API_URL || '').trim();
     const sharedSecret = String(process.env.PORTAL_GESCO_SHARED_SECRET || '');
