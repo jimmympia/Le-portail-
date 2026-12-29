@@ -3677,6 +3677,7 @@ function newParent(){
     + '<div class="grid2 child-row" style="margin-bottom:8px">'
     + '<div class="field" style="margin:0"><label>Nom de l\'élève</label><input class="child-name" placeholder="Nom élève"></div>'
     + '<div class="field" style="margin:0"><label>Classe</label><select class="child-class">' + classOpts + '</select></div>'
+    + '<div class="field" style="margin:0;grid-column:1/-1"><label>Identifiant élève GESCO (facultatif)</label><input class="child-gesco-id" placeholder="À renseigner après synchronisation"></div>'
     + '</div></div>'
     + '<button class="btn secondary" type="button" onclick="addChildRow()" style="margin:8px 0">+ Ajouter un élève</button>'
     + '<div style="margin-top:14px">'
@@ -3695,18 +3696,25 @@ function addChildRow(){
   row.className = "grid2 child-row";
   row.style.marginBottom = "8px";
   row.innerHTML = '<div class="field" style="margin:0"><label>Nom de l\'élève</label><input class="child-name" placeholder="Nom élève"></div>'
-    + '<div class="field" style="margin:0"><label>Classe</label><select class="child-class">' + classOpts + '</select></div>';
+    + '<div class="field" style="margin:0"><label>Classe</label><select class="child-class">' + classOpts + '</select></div>'
+    + '<div class="field" style="margin:0;grid-column:1/-1"><label>Identifiant élève GESCO (facultatif)</label><input class="child-gesco-id" placeholder="À renseigner après synchronisation"></div>';
   box.appendChild(row);
 }
 
 function collectChildren(){
   var names = document.querySelectorAll(".child-name");
   var classes = document.querySelectorAll(".child-class");
+  var gescoIds = document.querySelectorAll(".child-gesco-id");
   var kids = [];
   for (var i = 0; i < names.length; i++) {
     var n = names[i].value.trim();
     var c = classes[i] ? classes[i].value : "";
-    if (n) kids.push({ name: n, className: c });
+    var gescoStudentId = gescoIds[i] ? gescoIds[i].value.trim() : "";
+    if (n) {
+      var child = { name: n, className: c };
+      if (gescoStudentId) child.gescoStudentId = gescoStudentId;
+      kids.push(child);
+    }
   }
   return kids;
 }
@@ -3751,6 +3759,7 @@ function editParent(id){
     return '<div class="grid2 child-row" style="margin-bottom:8px">'
       + '<div class="field" style="margin:0"><label>Nom de l\'élève</label><input class="child-name" value="' + esc(k.name) + '"></div>'
       + '<div class="field" style="margin:0"><label>Classe</label><select class="child-class">' + classOpts(k.className) + '</select></div>'
+      + '<div class="field" style="margin:0;grid-column:1/-1"><label>Identifiant élève GESCO (facultatif)</label><input class="child-gesco-id" value="' + esc(k.gescoStudentId || "") + '" placeholder="À renseigner après synchronisation"></div>'
       + '</div>';
   }).join("");
 
