@@ -27,6 +27,28 @@ async function request(path, method, body, token) {
   await start();
   try {
     await request('/api/health');
+
+    // Un lien symbolique dans public/ ne doit jamais exposer un fichier extérieur.
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const os = require('node:os');
+    const publicDir = path.join(__dirname, '..', 'public');
+    if (fs.existsSync(publicDir)) {
+      const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'portail-static-'));
+      const outsideFile = path.join(outsideDir, 'private.txt');
+      const linkPath = path.join(publicDir, '.test-outside-link.txt');
+      fs.writeFileSync(outsideFile, 'PRIVATE_STATIC_SENTINEL');
+      try {
+        fs.symlinkSync(outsideFile, linkPath);
+        const escaped = await fetch(base + '/.test-outside-link.txt');
+        assert.equal(escaped.status, 404, 'un lien symbolique ne doit pas exposer un fichier hors de public/');
+        assert.doesNotMatch(await escaped.text(), /PRIVATE_STATIC_SENTINEL/);
+      } finally {
+        try { fs.unlinkSync(linkPath); } catch {}
+        fs.rmSync(outsideDir, { recursive: true, force: true });
+      }
+    }
+
     const adminLogin = await request('/api/auth/login', 'POST', { username: 'admin', password: 'TestAdmin!2026' });
     const admin = adminLogin.token;
 
