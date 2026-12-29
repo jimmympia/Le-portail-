@@ -110,6 +110,40 @@ async function request(path, method, body, token) {
     assert.deepEqual(parentAnnouncements.state.annonces.map(x => x.id).sort(), ['ann-6e', 'ann-all', 'ann-valid-supervisor'], 'un parent ne reçoit que les annonces générales et celles de ses classes');
     assert.deepEqual(otherParentAnnouncements.state.annonces.map(x => x.id).sort(), ['ann-5e', 'ann-all'], 'un autre parent ne reçoit pas les annonces réservées à la classe voisine');
 
+    // Une modification administrative est visible à la synchronisation, sans être traitée comme une nouvelle annonce.
+    const adminAnnouncementEdit = await request('/api/sync', 'POST', {
+      baseRevision: announcementWrite.revision,
+      state: { annonces: [
+        { id: 'ann-all', title: 'Annonce générale mise à jour', body: 'Texte actualisé', target: 'Tous' },
+        { id: 'ann-6e', title: 'Annonce 6e', body: 'Classe 6e', target: '6e' },
+        { id: 'ann-5e', title: 'Annonce 5e', body: 'Classe 5e', target: '5e' },
+        { id: 'ann-valid-supervisor', title: 'Annonce valide', body: 'Information pour la 6e', target: '6e', byAcc: 'staff:201' }
+      ] }
+    }, admin);
+    const parentAfterAnnouncementEdit = await request('/api/sync', 'POST', { baseRevision: adminAnnouncementEdit.revision, state: {} }, parent);
+    assert.equal(parentAfterAnnouncementEdit.state.annonces.find(x => x.id === 'ann-all').title, 'Annonce générale mise à jour', 'une modification administrative est visible au parent concerné');
+
+    // Une ancienne synchronisation administrateur ne peut pas supprimer une annonce plus récente.
+    const staleAnnouncementDelete = await request('/api/sync', 'POST', {
+      baseRevision: announcementWrite.revision,
+      state: { annonces: [{ id: 'ann-6e', title: 'Annonce 6e', body: 'Classe 6e', target: '6e' }] }
+    }, admin);
+    assert.ok(staleAnnouncementDelete.state.annonces.some(x => x.id === 'ann-all'), 'une synchronisation obsolète ne supprime pas une annonce plus récente');
+
+    // Une suppression explicite et fraîche retire l’annonce des vues parentales.
+    const freshAnnouncementDelete = await request('/api/sync', 'POST', {
+      baseRevision: staleAnnouncementDelete.revision,
+      state: { annonces: [
+        { id: 'ann-6e', title: 'Annonce 6e', body: 'Classe 6e', target: '6e' },
+        { id: 'ann-5e', title: 'Annonce 5e', body: 'Classe 5e', target: '5e' },
+        { id: 'ann-valid-supervisor', title: 'Annonce valide', body: 'Information pour la 6e', target: '6e', byAcc: 'staff:201' }
+      ] }
+    }, admin);
+    const parentAfterAnnouncementDelete = await request('/api/sync', 'POST', { baseRevision: freshAnnouncementDelete.revision, state: {} }, parent);
+    const otherParentAfterAnnouncementDelete = await request('/api/sync', 'POST', { baseRevision: freshAnnouncementDelete.revision, state: {} }, otherParent);
+    assert.ok(!parentAfterAnnouncementDelete.state.annonces.some(x => x.id === 'ann-all'), 'une annonce supprimée ne réapparaît plus dans la vue parentale');
+    assert.ok(!otherParentAfterAnnouncementDelete.state.annonces.some(x => x.id === 'ann-all'), 'une annonce générale supprimée disparaît pour toutes les familles');
+
     // Vérifie les trois ressources GESCO accessibles au parent via une assertion courte.
     process.env.GESCO_API_URL = 'https://gesco.test';
     process.env.PORTAL_GESCO_SHARED_SECRET = 'test-secret-for-portal-gesco-integration-32-bytes-minimum';
