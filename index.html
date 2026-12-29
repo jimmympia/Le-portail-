@@ -3720,7 +3720,7 @@ async function portalReconcileAllGescoLinks(button){
   if(button){button.disabled=true;button.textContent="Vérification en cours…";}
   var summary=document.createElement("p");summary.className="muted";summary.textContent="Contrôle séquentiel de "+links.length+" lien(s) auprès de GESCO…";panel.appendChild(summary);
   var results=document.createElement("div");results.className="list";panel.appendChild(results);
-  var verified=0,mismatch=0,errors=0;
+  var verified=0,mismatch=0,errors=0,reportRows=[];
   for(var i=0;i<links.length;i++){
     var link=links[i],item=document.createElement("div");item.className="item";
     var title=document.createElement("b");title.textContent=link.childName+" · "+link.className;item.appendChild(title);
@@ -3729,23 +3729,37 @@ async function portalReconcileAllGescoLinks(button){
       var result=await apiRequest("/api/admin/gesco-links/check",{method:"POST",body:JSON.stringify({parentId:link.parentId,childIndex:link.childIndex})});
       var check=result&&result.check||{},current=check.currentActiveEnrollment;
       var status=document.createElement("p");
-      if(result.status==="verified"){verified++;status.className="gesco41-ok";status.textContent="✓ Conforme à l’inscription active GESCO";}
-      else{mismatch++;status.className="gesco41-bad";status.textContent="⚠ Écart détecté";}
-      if(current)status.textContent+=" · année/classe actuelle : "+String(current.schoolYear||current.schoolYearId||"—")+" / "+String(current.className||"—");
+      var currentYear=String(current&&(current.schoolYear||current.schoolYearId)||""),currentClass=String(current&&current.className||"");
+      if(result.status==="verified"){verified++;status.className="gesco41-ok";status.textContent="✓ Conforme à l’inscription active GESCO";reportRows.push([link.parentName,link.childName,link.className,link.studentId,link.yearId,"CONFORME",currentYear,currentClass,""]);}
+      else{mismatch++;status.className="gesco41-bad";status.textContent="⚠ Écart détecté";reportRows.push([link.parentName,link.childName,link.className,link.studentId,link.yearId,"ÉCART",currentYear,currentClass,"À examiner"]);}
+      if(current)status.textContent+=" · année/classe actuelle : "+(currentYear||"—")+" / "+(currentClass||"—");
       else status.textContent+=" · aucune inscription active actuelle retournée";
       item.appendChild(status);
       if(result.status!=="verified"){
         var repair=document.createElement("button");repair.type="button";repair.className="btn primary";repair.textContent="Examiner / corriger le rattachement";
         repair.addEventListener("click",function(id){return function(){editParent(Number(id));};}(link.parentId));item.appendChild(repair);
       }
-    }catch(e){errors++;var err=document.createElement("p");err.className="gesco41-bad";err.textContent="Vérification impossible : "+String(e&&e.message||e)+" · aucun lien modifié.";item.appendChild(err);}
+    }catch(e){errors++;var errorText=String(e&&e.message||e);reportRows.push([link.parentName,link.childName,link.className,link.studentId,link.yearId,"ERREUR","","",errorText]);var err=document.createElement("p");err.className="gesco41-bad";err.textContent="Vérification impossible : "+errorText+" · aucun lien modifié.";item.appendChild(err);}
     results.appendChild(item);
     summary.textContent="Progression : "+(i+1)+"/"+links.length+" · conformes "+verified+" · écarts "+mismatch+" · erreurs "+errors;
   }
   var note=document.createElement("p");note.className="muted";note.textContent="Bilan terminé. Vérification en lecture seule : aucun rattachement n’a été modifié automatiquement.";panel.appendChild(note);
+  var csvButton=document.createElement("button");csvButton.type="button";csvButton.className="btn secondary";csvButton.style.marginTop="8px";csvButton.textContent="⬇ Exporter le rapport CSV";
+  csvButton.addEventListener("click",function(){portalExportGescoReconciliationCsv(reportRows);});panel.appendChild(csvButton);
   if(button){button.disabled=false;button.textContent="🔎 Vérifier tous les rattachements GESCO";}
   toast("Réconciliation terminée : "+mismatch+" écart(s), "+errors+" erreur(s)");
 }
+function portalExportGescoReconciliationCsv(rows){
+  if(typeof requireSession==="function"&&!requireSession())return;
+  if(typeof isAdmin==="function"&&!isAdmin())return toast("Export réservé à l’administration");
+  if(!Array.isArray(rows)||!rows.length)return toast("Aucun résultat à exporter");
+  var headers=["Parent","Élève","Classe enregistrée","ID élève GESCO","ID année GESCO","Résultat","Année active GESCO","Classe active GESCO","Détail"];
+  function cell(value){var s=String(value==null?"":value);return '"'+s.replace(/"/g,'""')+'"';}
+  var csv="\uFEFF"+[headers].concat(rows).map(function(row){return row.map(cell).join(";")}).join("\r\n");
+  var blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download="rapport-reconciliation-gesco-"+new Date().toISOString().slice(0,10)+".csv";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},800);
+}
+window.portalExportGescoReconciliationCsv=portalExportGescoReconciliationCsv;
 window.portalReconcileAllGescoLinks=portalReconcileAllGescoLinks;
 window.portalCheckGescoLink=portalCheckGescoLink;
 
