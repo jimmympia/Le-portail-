@@ -11712,7 +11712,7 @@ window.ppEnhanceNavigation=enhance;setTimeout(enhance,50);setTimeout(enhance,500
         return '<button class="btn secondary" type="button" onclick="portalOpenGescoSequence(\''+
           safe(child.gescoStudentId)+'\','+sequence+',this)">Séquence '+sequence+'</button>';
       }).join(' ');
-      var dataButtons = '<button class="btn secondary" type="button" onclick="portalOpenGescoData(\' '+safe(child.gescoStudentId)+'\',\'financial-account\',this)">Compte financier</button>' +
+      var dataButtons = '<button class="btn secondary" type="button" onclick="portalOpenGescoData(\''+safe(child.gescoStudentId)+'\',\'financial-account\',this)">Compte financier</button>' +
         '<button class="btn secondary" type="button" onclick="portalOpenGescoData(\''+safe(child.gescoStudentId)+'\',\'timetable\',this)">Emploi du temps</button>';
       return '<div class="item"><b>'+safe(child.name || 'Élève')+'</b><p class="muted">'+safe(child.className || '')+'</p><div style="display:flex;gap:8px;flex-wrap:wrap">'+buttons+dataButtons+'</div></div>';
     }).join('') : '<p class="muted">Aucun enfant n’est encore associé à un identifiant GESCO vérifié. L’administration doit effectuer la sélection dans le dossier parent.</p>';
