@@ -106,3 +106,15 @@ npm test                                        # 197 vérifications de l'API
 ## Routes
 
 `GET /api/health` · `POST /api/auth/login` · `POST /api/auth/status` · `POST /api/auth/setup` · `POST /api/auth/logout` · `POST /api/auth/password` · `POST /api/sync` · `POST /api/messages` · `POST /api/messages/:id/read` · `POST /api/notifications/sync` · `POST /api/admin/users/provision` · `POST /api/admin/users/reset` · `POST /api/files` · `GET /api/files/:id` · `POST /api/attachments` · `GET /api/attachments/:id` · `GET /api/push/key` · `POST /api/push/subscribe` · `POST /api/push/unsubscribe` · `POST /api/push/test` · `GET /api/admin/push` · `GET/POST /api/admin/backups` · `GET /api/admin/backups/:id` · `POST /api/admin/backups/:id/restore`
+
+
+## Connexion privée à GESCO
+
+Le serveur du Portail peut interroger la recherche d'élèves GESCO depuis une route réservée aux administrateurs :
+
+- `GET /api/integrations/gesco/students/search?q=...`
+- Variables serveur à configurer hors du dépôt :
+  - `GESCO_API_URL` : adresse privée de l'API GESCO (par exemple `http://127.0.0.1:8080` si les deux services partagent la machine).
+  - `PORTAL_GESCO_SHARED_SECRET` : même secret aléatoire d'au moins 32 octets que `PORTAL_GESCO_SHARED_SECRET` dans GESCO.
+- La clé n'est transmise qu'entre les deux serveurs. Elle ne doit jamais être incluse dans le code navigateur.
+- Cette route ne modifie aucun dossier parent ni enfant ; elle renvoie uniquement les résultats de recherche nécessaires à la sélection.

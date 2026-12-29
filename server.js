@@ -776,6 +776,59 @@ async function route(req, res, url, body, ip) {
     const buf = await store.getFile(fm[1]); need(buf, 404, 'Fichier introuvable');
     return { _binary: buf, _name: (db.files[fm[1]] || {}).name || 'bulletin.pdf' };
   }
+  if (p === '/api/integrations/gesco/students/search' && m === 'GET') {
+    need(acc.role === 'admin', 403, 'Accès administrateur requis');
+    const q = String(url.searchParams.get('q') || '').trim().slice(0, 100);
+    need(q.length >= 2, 400, 'Saisissez au moins deux caractères pour rechercher un élève');
+
+    const gescoBaseUrl = String(process.env.GESCO_API_URL || '').trim();
+    const sharedSecret = String(process.env.PORTAL_GESCO_SHARED_SECRET || '');
+    need(gescoBaseUrl, 503, 'Connexion à GESCO non configurée');
+    need(Buffer.byteLength(sharedSecret, 'utf8') >= 32, 503, 'Secret de connexion à GESCO non configuré');
+
+    let endpoint;
+    try {
+      endpoint = new URL('/api/integrations/portal/students/search', gescoBaseUrl);
+      need(['http:', 'https:'].includes(endpoint.protocol) && !endpoint.username && !endpoint.password, 503, 'Adresse de GESCO invalide');
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      throw new HttpError(503, 'Adresse de GESCO invalide');
+    }
+    endpoint.searchParams.set('q', q);
+
+    let upstream;
+    try {
+      upstream = await fetch(endpoint, {
+        method: 'GET',
+        headers: { 'X-Portal-Integration-Key': sharedSecret, 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(7000)
+      });
+    } catch (error) {
+      throw new HttpError(502, 'GESCO est momentanément inaccessible');
+    }
+    if (!upstream.ok) {
+      if (upstream.status === 401 || upstream.status === 503) {
+        throw new HttpError(503, 'La connexion sécurisée avec GESCO doit être vérifiée');
+      }
+      throw new HttpError(502, 'La recherche GESCO a échoué');
+    }
+
+    let payload;
+    try { payload = await upstream.json(); }
+    catch { throw new HttpError(502, 'Réponse GESCO invalide'); }
+    need(payload && Array.isArray(payload.students), 502, 'Réponse GESCO invalide');
+    return {
+      students: payload.students.slice(0, 15).map(s => ({
+        id: s.id,
+        studentNumber: String(s.studentNumber || ''),
+        lastName: String(s.lastName || ''),
+        firstNames: String(s.firstNames || ''),
+        className: String(s.className || ''),
+        schoolYearId: s.schoolYearId,
+        schoolYear: String(s.schoolYear || '')
+      }))
+    };
+  }
   if (p === '/api/sync' && m === 'POST') { const out = sync(acc, body); if (acc.role === 'admin') gcFiles().catch(() => {}); return out; }
   if (p === '/api/messages' && m === 'POST') return publishMessage(acc, body);
   let mm = /^\/api\/messages\/([^/]+)\/read$/.exec(p);
