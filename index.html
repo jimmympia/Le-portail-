@@ -2591,8 +2591,8 @@ function messages(){
     var hasIncoming = c.messages.some(function(x){ return x.from !== meName; });
     var hasOutgoing = c.messages.some(function(x){ return x.from === meName; });
     var flow = hasIncoming && hasOutgoing ? "both" : (hasOutgoing ? "sent" : "received");
-    return '<div class="item clickable" data-flow="' + flow + '" onclick="openConversation(\'' + c.key.replace(/'/g, "\\'") + '\')">'
-      + '<div class="item-head"><b>' + esc(c.title) + '</b>' + badge + groupBadge + '</div>'
+    return '<div class="item clickable" data-flow="' + flow + '" data-case="' + (admin ? caseInfo.status : "") + '" onclick="openConversation(\'' + c.key.replace(/'/g, "\\'") + '\')">'
+      + '<div class="item-head"><b>' + esc(c.title) + '</b>' + badge + groupBadge + caseBadge + '</div>'
       + '<p class="muted">' + esc(m.date) + ' · ' + esc(c.subtitle) + '</p>'
       + '<div><b>' + esc(m.subject) + '</b> — ' + esc(preview) + '</div>'
       + '</div>';
@@ -2607,7 +2607,7 @@ function messages(){
     + (admin ? ' <button class="btn secondary" onclick="composeGroup()">Message groupé</button>' : "")
     + '</div></div>'
     + '<div class="panel">'
-    + '<div class="grid2" style="margin-bottom:14px">'
+    + '<div class="'+(admin?'grid3':'grid2')+'" style="margin-bottom:14px">'
     + '<div class="field" style="margin:0"><label>Rechercher</label>'
     + '<input id="msgSearch" oninput="filterConversations()" placeholder="Objet, message ou contact..."></div>'
     + '<div class="field" style="margin:0"><label>Filtre</label>'
@@ -2616,7 +2616,9 @@ function messages(){
     + '<option value="received">Reçues</option>'
     + '<option value="sent">Envoyées</option>'
     + '<option value="unread">Non lues</option>'
-    + '</select></div></div>'
+    + '</select></div>'
+    + (admin ? '<div class="field" style="margin:0"><label>Suivi administratif</label><select id="msgCaseFilter" onchange="filterConversations()"><option value="all">Tous les dossiers</option><option value="open">À traiter</option><option value="in_progress">En cours</option><option value="resolved">Clôturés</option></select></div>' : '')
+    + '</div>'
     + '<div class="list" id="msgList">' + convHtml + '</div></div>'
     + '<div class="panel" style="margin-top:14px"><div class="panel-head"><div><h2>📝 Brouillons</h2><p class="muted">Messages enregistrés sur ce téléphone.</p></div></div>'
     + (((state.drafts||[]).slice().reverse().map(function(d){return '<div class="item"><div class="item-head"><b>'+esc(draftLabel(d))+'</b><span class="badge">Brouillon</span></div><p class="muted">'+esc(d.date||"")+'</p><div>'+esc((d.body||"").slice(0,100))+'</div><div style="margin-top:8px"><button class="btn secondary" onclick="editDraft('+d.id+')">Modifier</button> <button class="btn secondary" onclick="deleteDraft('+d.id+')">Supprimer</button></div></div>';}).join("")) || empty()) + '</div>';
@@ -2625,13 +2627,15 @@ function messages(){
 function filterConversations(){
   var q = (document.getElementById("msgSearch") && document.getElementById("msgSearch").value || "").toLowerCase();
   var f = (document.getElementById("msgFilter") && document.getElementById("msgFilter").value) || "all";
+  var cf = (document.getElementById("msgCaseFilter") && document.getElementById("msgCaseFilter").value) || "all";
   var items = document.querySelectorAll("#msgList .item");
   items.forEach(function(el){
     var text = (el.textContent || "").toLowerCase();
     var okQ = !q || text.indexOf(q) !== -1;
     var flow = el.getAttribute("data-flow") || "received";
     var okF = f === "all" || (f === "unread" && (el.querySelector(".badge-new") || /non lu/i.test(el.textContent || ""))) || (f === "received" && (flow === "received" || flow === "both")) || (f === "sent" && (flow === "sent" || flow === "both"));
-    el.style.display = (okQ && okF) ? "" : "none";
+    var okCase = !isAdmin() || cf === "all" || el.getAttribute("data-case") === cf;
+    el.style.display = (okQ && okF && okCase) ? "" : "none";
   });
 }
 
