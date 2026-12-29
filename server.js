@@ -976,7 +976,7 @@ async function route(req, res, url, body, ip) {
     let upstream;
     try {
       upstream = await fetch(endpoint, { method: 'GET',
-        headers: { Authorization: 'Bearer ' + assertion, 'Accept': 'application/json },
+        headers: { Authorization: 'Bearer ' + assertion, accept: 'application/json },
         signal: AbortSignal.timeout(7000) });
     } catch { throw new HttpError(502, 'GESCO est momentanément inaccessible'); }
     if (upstream.status === 404) throw new HttpError(404, 'Élève ou inscription GESCO introuvable');
@@ -1061,7 +1061,7 @@ async function route(req, res, url, body, ip) {
     try {
       upstream = await fetch(endpoint, {
         method: 'GET',
-        headers: { Authorization: 'Bearer ' + assertion, 'Accept': 'application/json' },
+        headers: { Authorization: 'Bearer ' + assertion, accept: 'application/json' },
         signal: AbortSignal.timeout(7000)
       });
     } catch (error) {
@@ -1131,7 +1131,7 @@ async function route(req, res, url, body, ip) {
     try {
       upstream = await fetch(endpoint, {
         method: 'GET',
-        headers: { Authorization: 'Bearer ' + assertion, 'Accept': 'application/json' },
+        headers: { Authorization: 'Bearer ' + assertion, accept: 'application/json' },
         signal: AbortSignal.timeout(7000)
       });
     } catch {
