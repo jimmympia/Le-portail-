@@ -33,7 +33,7 @@ async function request(path, method, body, token) {
     await request('/api/sync', 'POST', {
       baseRevision: 0,
       state: {
-        parents: [{ id: 101, name: 'Parent Test', phone: '699000101', children: [{ name: 'Élève Test', className: '6e' }] }, { id: 102, name: 'Autre Parent', phone: '699000102', children: [{ name: 'Autre Élève', className: '5e' }] }],
+        parents: [{ id: 101, name: 'Parent Test', phone: '699000101', children: [{ name: 'Élève Test', className: '6e', gescoStudentId: 9001, gescoSchoolYearId: 2026 }] }, { id: 102, name: 'Autre Parent', phone: '699000102', children: [{ name: 'Autre Élève', className: '5e', gescoStudentId: 9002, gescoSchoolYearId: 2026 }] }],
         messages: [], bulletinRequests: [], bulletins: [], bulletinHistory: [],
         grades: [], absences: [], annonces: [], profileRequests: []
       }
@@ -43,6 +43,43 @@ async function request(path, method, body, token) {
     const parent = parentSetup.token;
     const otherParentSetup = await request('/api/auth/setup', 'POST', { username: 'Autre Parent', pin: '8462' });
     const otherParent = otherParentSetup.token;
+
+    // Vérifie le proxy GESCO de bout en bout côté Portail sans appeler un serveur externe.
+    process.env.GESCO_API_URL = 'https://gesco.test';
+    process.env.PORTAL_GESCO_SHARED_SECRET = 'test-secret-for-portal-gesco-integration-32-bytes-minimum';
+    const originalFetch = global.fetch;
+    let upstreamCalls = 0;
+    global.fetch = async (url, options) => {
+      upstreamCalls++;
+      assert.equal(new URL(url).pathname, '/api/integrations/portal/students/9001/teacher-contacts');
+      assert.equal(new URL(url).searchParams.get('schoolYearId'), '2026');
+      const token = String(options.headers.Authorization || '').replace(/^Bearer /, '');
+      const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+      assert.equal(claims.iss, 'le-portail');
+      assert.equal(claims.aud, 'gesco');
+      assert.equal(claims.sub, '101');
+      assert.equal(claims.student_id, 9001);
+      assert.equal(claims.scope, 'teacher-contacts:class:read');
+      assert.ok(claims.exp - claims.iat <= 90);
+      return new Response(JSON.stringify({
+        className: '6e A',
+        teachers: [{ name: 'Enseignant Test', subject: 'Mathématiques', phone: '699000001', email: 'enseignant@example.test' }]
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    try {
+      const contacts = await request('/api/integrations/gesco/children/9001/teacher-contacts', 'GET', undefined, parent);
+      assert.equal(contacts.teacherContacts.className, '6e A');
+      assert.equal(contacts.teacherContacts.teachers[0].name, 'Enseignant Test');
+      const denied = await fetch(base + '/api/integrations/gesco/children/9002/teacher-contacts', {
+        headers: { authorization: 'Bearer ' + parent }
+      });
+      assert.equal(denied.status, 403, 'un parent ne peut pas consulter les données GESCO d’un autre enfant');
+      assert.equal(upstreamCalls, 1, 'GESCO n’est pas appelé lorsque le lien parent-enfant échoue');
+    } finally {
+      global.fetch = originalFetch;
+      delete process.env.GESCO_API_URL;
+      delete process.env.PORTAL_GESCO_SHARED_SECRET;
+    }
 
     const sent = {
       id: 'functional-message-1', parentId: 101,
