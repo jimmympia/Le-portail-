@@ -248,6 +248,48 @@ function appendMessageAudit(event, data, ctx, details) {
   });
   if (db.state.messageAudit.length > 50000) db.state.messageAudit.splice(0, db.state.messageAudit.length - 50000);
 }
+/* Journal append-only des rattachements GESCO, sans noms ni téléphones. */
+function parentLinkSnapshot(parents) {
+  const links = new Map();
+  for (const parent of Array.isArray(parents) ? parents : []) {
+    if (!parent || parent.id == null) continue;
+    const occurrences = new Map();
+    for (const child of Array.isArray(parent.children) ? parent.children : []) {
+      if (!isObj(child)) continue;
+      const identity = norm(child.name) + '|' + norm(child.className || child.classe || child.class);
+      if (!identity.replace('|', '')) continue;
+      const occurrence = occurrences.get(identity) || 0;
+      occurrences.set(identity, occurrence + 1);
+      const childRef = String(parent.id) + ':' + sha256(identity + '|' + occurrence).slice(0, 20);
+      const studentId = child.gescoStudentId == null ? null : String(child.gescoStudentId);
+      const year = child.gescoSchoolYearId;
+      if (studentId && Number.isSafeInteger(year) && year > 0) links.set(childRef, { parentId: String(parent.id), childRef, studentId, schoolYearId: year });
+    }
+  }
+  return links;
+}
+function appendParentLinkAudit(action, link, previous, ctx) {
+  if (!Array.isArray(db.state.parentLinkAudit)) db.state.parentLinkAudit = [];
+  db.state.parentLinkAudit.push({
+    id: crypto.randomBytes(12).toString('hex'), action, parentId: link.parentId, childRef: link.childRef,
+    previousStudentId: previous ? previous.studentId : null,
+    previousSchoolYearId: previous ? previous.schoolYearId : null,
+    studentId: link.studentId || null, schoolYearId: link.schoolYearId || null,
+    actorRole: ctx && ctx.role || 'system',
+    actorId: ctx && ctx.ref != null ? String(ctx.ref) : (ctx && ctx.acc ? String(ctx.acc.id) : 'system'),
+    at: new Date().toISOString()
+  });
+  if (db.state.parentLinkAudit.length > 50000) db.state.parentLinkAudit.splice(0, db.state.parentLinkAudit.length - 50000);
+}
+function auditParentLinkChanges(beforeParents, afterParents, ctx) {
+  const before = parentLinkSnapshot(beforeParents), after = parentLinkSnapshot(afterParents);
+  for (const [childRef, previous] of before) {
+    const current = after.get(childRef);
+    if (!current) appendParentLinkAudit('unlinked', previous, previous, ctx);
+    else if (current.studentId !== previous.studentId || current.schoolYearId !== previous.schoolYearId) appendParentLinkAudit('changed', current, previous, ctx);
+  }
+  for (const [childRef, current] of after) if (!before.has(childRef)) appendParentLinkAudit('linked', current, null, ctx);
+}
 
 /* Identifiant d'expéditeur : accepte 12 ou "teacher:12" / "supervisor:1". */
 const idIs = (v, role, ref) => String(v) === String(ref) || String(v) === role + ':' + ref;
@@ -402,6 +444,7 @@ function viewFor(ctx) {
     ARRAY_ADMIN.forEach(k => { out[k] = A(k); });
     OBJECT_ADMIN.forEach(k => { if (isObj(st[k])) out[k] = st[k]; });
     out.messageAudit = Array.isArray(st.messageAudit) ? st.messageAudit : [];
+    out.parentLinkAudit = Array.isArray(st.parentLinkAudit) ? st.parentLinkAudit : [];
     SHARED.forEach(k => { out[k] = A(k); });
     return out;
   }
@@ -522,7 +565,12 @@ async function sync(acc, body) {
     if (pull) serverWins = true;
     else {
       let adminChanged = false;
-      ARRAY_ADMIN.forEach(k => { if (Array.isArray(posted[k]) && posted[k].length <= MAX_RECORDS && JSON.stringify(posted[k]) !== JSON.stringify(db.state[k] || [])) { db.state[k] = posted[k]; adminChanged = true; } });
+      ARRAY_ADMIN.forEach(k => {
+        if (Array.isArray(posted[k]) && posted[k].length <= MAX_RECORDS && JSON.stringify(posted[k]) !== JSON.stringify(db.state[k] || [])) {
+          if (k === 'parents') auditParentLinkChanges(db.state.parents || [], posted.parents, ctx);
+          db.state[k] = posted[k]; adminChanged = true;
+        }
+      });
       OBJECT_ADMIN.forEach(k => { if (isObj(posted[k]) && JSON.stringify(posted[k]) !== JSON.stringify(db.state[k] || {})) {
         if (k === 'messageCases') {
           const before = db.state.messageCases || {};
