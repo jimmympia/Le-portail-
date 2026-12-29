@@ -114,7 +114,7 @@ async function request(path, method, body, token) {
       baseRevision: protectedSync.revision,
       state: { messages: [] }
     }, admin);
-    assert.equal(deleteSync.state.messages.length, 1, 'une synchronisation sans message ne le supprime pas');
+    assert.equal(deleteSync.state.messages.length, 5, 'une synchronisation sans message ne supprime aucun message');
 
     const finalParent = await request('/api/sync', 'POST', { baseRevision: deleteSync.revision, state: { messages: [sent] } }, parent);
     assert.equal(finalParent.state.messages[0].body, 'Message original', 'le parent retrouve le message intact');
