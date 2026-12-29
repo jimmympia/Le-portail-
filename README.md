@@ -113,7 +113,8 @@ Un seul service qui fait deux choses : il **héberge l'application** (dossier `p
 
 ```
 ADMIN_PASSWORD=MonMotDePasse node server.js     # http://localhost:3000
-npm test                                        # 197 vérifications de l'API
+node --check server.js
+node scripts/check-inline-scripts.cjs           # contrôle syntaxique des scripts intégrés
 ```
 
 ## Routes
