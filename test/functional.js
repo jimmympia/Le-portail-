@@ -50,6 +50,10 @@ async function request(path, method, body, token) {
     const originalFetch = global.fetch;
     const upstreamCalls = [];
     const resources = {
+      'report-card-sequence-2': {
+        scope: 'report-cards:sequence:read',
+        response: { reportCard: { student: { id: 9001, lastName: 'Élève', firstNames: 'Test' }, period: { type: 'sequence', sequenceNumber: 2, title: 'Séquence 2' }, average: 14.25, rank: 3, subjectResults: [{ subject: 'Mathématiques', average: 15 }] } }
+      },
       'teacher-contacts': {
         scope: 'teacher-contacts:class:read',
         response: { className: '6e A', teachers: [{ name: 'Enseignant Test', subject: 'Mathématiques', phone: '699000001', email: 'enseignant@example.test' }] }
@@ -66,9 +70,14 @@ async function request(path, method, body, token) {
     global.fetch = async (url, options) => {
       if (String(url).startsWith(base)) return originalFetch(url, options);
       const parsed = new URL(url);
-      const resource = Object.keys(resources).find(key => parsed.pathname.endsWith('/' + key));
+      const resource = Object.keys(resources).find(key => key === 'report-card-sequence-2'
+        ? parsed.pathname.endsWith('/report-cards/sequences/2')
+        : parsed.pathname.endsWith('/' + key));
       assert.ok(resource, 'la route GESCO doit correspondre à une ressource autorisée');
-      assert.equal(parsed.pathname, '/api/integrations/portal/students/9001/' + resource);
+      const expectedPath = resource === 'report-card-sequence-2'
+        ? '/api/integrations/portal/students/9001/report-cards/sequences/2'
+        : '/api/integrations/portal/students/9001/' + resource;
+      assert.equal(parsed.pathname, expectedPath);
       assert.equal(parsed.searchParams.get('schoolYearId'), '2026');
       const token = String(options.headers.Authorization || '').replace(/^Bearer /, '');
       const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
@@ -84,6 +93,9 @@ async function request(path, method, body, token) {
       });
     };
     try {
+      const bulletin = await request('/api/integrations/gesco/children/9001/report-cards/sequences/2', 'GET', undefined, parent);
+      assert.equal(bulletin.reportCard.period.sequenceNumber, 2);
+      assert.equal(bulletin.reportCard.average, 14.25);
       const contacts = await request('/api/integrations/gesco/children/9001/teacher-contacts', 'GET', undefined, parent);
       assert.equal(contacts.teacherContacts.className, '6e A');
       assert.equal(contacts.teacherContacts.teachers[0].name, 'Enseignant Test');
@@ -96,7 +108,11 @@ async function request(path, method, body, token) {
         headers: { authorization: 'Bearer ' + parent }
       });
       assert.equal(denied.status, 403, 'un parent ne peut pas consulter les données GESCO d’un autre enfant');
-      assert.equal(upstreamCalls.length, 3, 'GESCO est appelé uniquement pour les trois ressources autorisées');
+      const deniedBulletin = await fetch(base + '/api/integrations/gesco/children/9002/report-cards/sequences/2', {
+        headers: { authorization: 'Bearer ' + parent }
+      });
+      assert.equal(deniedBulletin.status, 403, 'un parent ne peut pas consulter le bulletin GESCO d’un autre enfant');
+      assert.equal(upstreamCalls.length, 4, 'GESCO est appelé uniquement pour les quatre ressources autorisées');
     } finally {
       global.fetch = originalFetch;
       delete process.env.GESCO_API_URL;
