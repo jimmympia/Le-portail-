@@ -295,7 +295,7 @@ function authorize(key, old, raw, ctx) {
       if (role === 'teacher' && raw.parentId != null && !(db.state.parents || []).some(p => String(p.id) === String(raw.parentId))) return null;
       if (!visibleMsg(raw, ctx)) return null;
       const rec = Object.assign({}, raw);
-      if (rec.attach) { rec.attach = cleanAttach(rec.attach, ctx.acc); if (!rec.attach) delete rec.attach; }
+      if (rec.attach) { const safeAttach = cleanAttach(rec.attach, ctx.acc); if (!safeAttach) return null; rec.attach = safeAttach; }
       if (rec.voice && JSON.stringify(rec.voice).length > 400000) rec.voice = null;
       return rec;
     }
