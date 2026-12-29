@@ -113,6 +113,26 @@ async function request(path, method, body, token) {
       });
       assert.equal(deniedBulletin.status, 403, 'un parent ne peut pas consulter le bulletin GESCO d’un autre enfant');
       assert.equal(upstreamCalls.length, 4, 'GESCO est appelé uniquement pour les quatre ressources autorisées');
+
+      // Une année scolaire doit être un entier positif, jamais une chaîne coercible.
+      const linkedChild = _db.state.parents.find(item => item.id === 101).children[0];
+      const validSchoolYearId = linkedChild.gescoSchoolYearId;
+      linkedChild.gescoSchoolYearId = '2026';
+      const invalidYearBulletin = await fetch(base + '/api/integrations/gesco/children/9001/report-cards/sequences/2', {
+        headers: { authorization: 'Bearer ' + parent }
+      });
+      assert.equal(invalidYearBulletin.status, 403, 'une année scolaire texte est refusée pour les bulletins');
+      const invalidYearFinance = await fetch(base + '/api/integrations/gesco/children/9001/financial-account', {
+        headers: { authorization: 'Bearer ' + parent }
+      });
+      assert.equal(invalidYearFinance.status, 403, 'une année scolaire texte est refusée pour les comptes financiers');
+      linkedChild.gescoSchoolYearId = 0;
+      const missingYearTimetable = await fetch(base + '/api/integrations/gesco/children/9001/timetable', {
+        headers: { authorization: 'Bearer ' + parent }
+      });
+      assert.equal(missingYearTimetable.status, 403, 'une année scolaire nulle est refusée');
+      linkedChild.gescoSchoolYearId = validSchoolYearId;
+      assert.equal(upstreamCalls.length, 4, 'aucun appel GESCO ne part avec une année scolaire invalide');
     } finally {
       global.fetch = originalFetch;
       delete process.env.GESCO_API_URL;
