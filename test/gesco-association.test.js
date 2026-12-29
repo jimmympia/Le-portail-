@@ -41,3 +41,16 @@ assert.equal(invalid.result[0].gescoStudentId, undefined,
   'un identifiant GESCO ne doit pas être confirmé sans année scolaire valide');
 assert.equal(invalid.calls.length, 1);
 console.log('Association GESCO parent-enfant : tests réussis.');
+
+// Les exports CSV doivent neutraliser les cellules pouvant devenir des formules.
+const csvStart = html.indexOf('function csvEscape(v){');
+assert.notEqual(csvStart, -1, 'csvEscape doit exister');
+const csvEnd = html.indexOf('\n}', csvStart);
+assert.notEqual(csvEnd, -1, 'csvEscape doit être une fonction complète');
+const csvSource = html.slice(csvStart, csvEnd + 2);
+const csvEscape = vm.runInNewContext('(' + csvSource.replace('function csvEscape(v)', 'function(v)') + ')');
+assert.equal(csvEscape('=1+1'), "'=1+1");
+assert.equal(csvEscape('  @SUM(A1:A2)'), "'  @SUM(A1:A2)");
+assert.equal(csvEscape('-2+3'), "'-2+3");
+assert.equal(csvEscape('Nom; avec séparateur'), '"Nom; avec séparateur"');
+assert.equal(csvEscape('texte "cité"'), '"texte ""cité"""');
