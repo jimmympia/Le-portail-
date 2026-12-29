@@ -3687,16 +3687,19 @@ function newParent(){
 }
 
 
-function gescoStudentSearchMarkup(existingId) {
+function gescoStudentSearchMarkup(existingId, existingSchoolYearId) {
   var oldId = String(existingId || "").trim();
+  var oldYearId = String(existingSchoolYearId || "").trim();
+  var verified = !!(oldId && oldYearId);
   return '<div class="field" style="margin:0;grid-column:1/-1">'
     + '<label>Associer à un élève de GESCO</label>'
     + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
     + '<input class="child-gesco-query" placeholder="Matricule, nom, prénom ou classe" style="flex:1;min-width:180px">'
     + '<button class="btn secondary" type="button" onclick="searchGescoStudents(this)">Rechercher</button></div>'
     + '<select class="child-gesco-results" style="width:100%;margin-top:8px" onchange="selectGescoStudent(this)"><option value="">Sélectionnez un résultat après recherche</option></select>'
-    + '<input class="child-gesco-id" type="hidden" value="" data-legacy-id="' + esc(oldId) + '" data-verified="false">'
-    + '<small class="muted child-gesco-status">' + (oldId ? 'Identifiant GESCO déjà enregistré : ' + esc(oldId) + '. Recherchez l’élève pour confirmer ou remplacer ce lien.' : 'Aucun élève GESCO associé pour le moment.') + '</small></div>';
+    + '<input class="child-gesco-id" type="hidden" value="' + (verified ? esc(oldId) : '') + '" data-legacy-id="' + (verified ? '' : esc(oldId)) + '" data-verified="' + (verified ? 'true' : 'false') + '">'
+    + '<input class="child-gesco-year-id" type="hidden" value="' + (verified ? esc(oldYearId) : '') + '">'
+    + '<small class="muted child-gesco-status">' + (oldId ? (verified ? 'Élève GESCO associé : ' + esc(oldId) : 'Ancien identifiant GESCO : ' + esc(oldId) + '. Recherchez l’élève pour confirmer ce lien.') : 'Aucun élève GESCO associé pour le moment.') + '</small></div>';
 }
 async function searchGescoStudents(button) {
   var row = button && button.closest ? button.closest(".child-row") : null;
@@ -3723,6 +3726,7 @@ async function searchGescoStudents(button) {
       option.dataset.name = [student.lastName, student.firstNames].filter(Boolean).join(" ");
       option.dataset.className = student.className || "";
       option.dataset.schoolYear = student.schoolYear || "";
+      option.dataset.schoolYearId = String(student.schoolYearId || "");
       select.appendChild(option);
     });
     if (status) status.textContent = students.length ? students.length + " résultat(s). Sélectionnez le bon élève." : "Aucun élève actif correspondant à cette recherche.";
@@ -3739,10 +3743,12 @@ function selectGescoStudent(select) {
   if (!row || !select.value) return;
   var option = select.options[select.selectedIndex];
   var id = row.querySelector(".child-gesco-id");
+  var yearId = row.querySelector(".child-gesco-year-id");
   var name = row.querySelector(".child-name");
   var classSelect = row.querySelector(".child-class");
   var status = row.querySelector(".child-gesco-status");
   if (id) { id.value = select.value; id.dataset.verified = "true"; id.dataset.legacyId = ""; }
+  if (yearId) yearId.value = option.dataset.schoolYearId || "";
   if (name && option.dataset.name) name.value = option.dataset.name;
   if (classSelect && option.dataset.className) {
     var found = Array.from(classSelect.options).some(function(item) { return item.value === option.dataset.className; });
@@ -3786,8 +3792,11 @@ function collectChildren(){
     var gescoStudentId = gescoIds[i] ? gescoIds[i].value.trim() : "";
     if (n) {
       var child = { name: n, className: c };
-      if (gescoStudentId && gescoIds[i].dataset.verified === "true") child.gescoStudentId = gescoStudentId;
-      else if (gescoIds[i] && gescoIds[i].dataset.legacyId) child.legacyGescoStudentId = gescoIds[i].dataset.legacyId;
+      if (gescoStudentId && gescoIds[i].dataset.verified === "true") {
+        child.gescoStudentId = gescoStudentId;
+        var yearField = document.querySelectorAll(".child-gesco-year-id")[i];
+        if (yearField && yearField.value) child.gescoSchoolYearId = yearField.value;
+      } else if (gescoIds[i] && gescoIds[i].dataset.legacyId) child.legacyGescoStudentId = gescoIds[i].dataset.legacyId;
       kids.push(child);
     }
   }
@@ -3834,7 +3843,7 @@ function editParent(id){
     return '<div class="grid2 child-row" style="margin-bottom:8px">'
       + '<div class="field" style="margin:0"><label>Nom de l\'élève</label><input class="child-name" value="' + esc(k.name) + '"></div>'
       + '<div class="field" style="margin:0"><label>Classe</label><select class="child-class">' + classOpts(k.className) + '</select></div>'
-      + gescoStudentSearchMarkup(k.gescoStudentId || "")
+      + gescoStudentSearchMarkup(k.gescoStudentId || "", k.gescoSchoolYearId || "")
       + '</div>';
   }).join("");
 
