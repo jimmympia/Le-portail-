@@ -64,6 +64,13 @@ Un seul service qui fait deux choses : il **héberge l'application** (dossier `p
 - Une sauvegarde contient les comptes, messages, notes, absences, parents, enseignants, annonces. Les **codes** des utilisateurs sont conservés tels quels lors d'une restauration. Les **PDF de bulletins** sont stockés à part (table `pp_files`) et ne sont pas inclus ; ils restent disponibles tant qu'une sauvegarde les référence (14 jours minimum après remplacement).
 - Pensez aussi à télécharger une sauvegarde de temps en temps sur votre téléphone : la base Neon gratuite est la seule copie côté serveur.
 
+### Sécurité des messages parent–administration
+
+- Un parent authentifié peut initier une conversation uniquement avec « Administration » ; l'identité et le rattachement au compte parent sont imposés et vérifiés côté serveur.
+- Les messages parentaux ne peuvent pas cibler un autre parent, un enseignant ou un groupe en falsifiant les champs du message.
+- Le serveur limite l'envoi à **5 nouveaux messages par parent sur 10 minutes**. Les objets sont limités à 120 caractères et le corps à 5 000 caractères.
+- Les réponses de l'administration restent dans la conversation existante et les notifications push n'exposent pas le contenu du message sur l'écran verrouillé.
+
 ## Direction, comptabilité, demandes de profil et pièces jointes
 
 ### Personnel de direction et comptabilité
