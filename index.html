@@ -11712,7 +11712,9 @@ window.ppEnhanceNavigation=enhance;setTimeout(enhance,50);setTimeout(enhance,500
         return '<button class="btn secondary" type="button" onclick="portalOpenGescoSequence(\''+
           safe(child.gescoStudentId)+'\','+sequence+',this)">Séquence '+sequence+'</button>';
       }).join(' ');
-      return '<div class="item"><b>'+safe(child.name || 'Élève')+'</b><p class="muted">'+safe(child.className || '')+'</p><div style="display:flex;gap:8px;flex-wrap:wrap">'+buttons+'</div></div>';
+      var dataButtons = '<button class="btn secondary" type="button" onclick="portalOpenGescoData(\\''+safe(child.gescoStudentId)+'\\',\\'financial-account\\',this)">Compte financier</button>' +
+        '<button class="btn secondary" type="button" onclick="portalOpenGescoData(\\''+safe(child.gescoStudentId)+'\\',\\'timetable\\',this)">Emploi du temps</button>';
+      return '<div class="item"><b>'+safe(child.name || 'Élève')+'</b><p class="muted">'+safe(child.className || '')+'</p><div style="display:flex;gap:8px;flex-wrap:wrap">'+buttons+dataButtons+'</div></div>';
     }).join('') : '<p class="muted">Aucun enfant n’est encore associé à un identifiant GESCO vérifié. L’administration doit effectuer la sélection dans le dossier parent.</p>';
     return '<div class="panel"><h3>Bulletins séquentiels GESCO</h3><p class="muted">Consultez uniquement les séquences officiellement publiées pour vos enfants associés à GESCO.</p>'+body+'</div>';
   }
@@ -11720,6 +11722,51 @@ window.ppEnhanceNavigation=enhance;setTimeout(enhance,50);setTimeout(enhance,500
   window.ppBulletinRoute = function(){
     var html = typeof previous === 'function' ? previous() : '';
     return html + panel();
+  };
+  window.portalOpenGescoData = async function(studentId, resource, button){
+    if(typeof requireSession === 'function' && !requireSession()) return;
+    if(typeof currentParent !== 'function' || !currentParent()) return toast('Consultation réservée au compte parent');
+    if(!['financial-account','timetable'].includes(resource)) return;
+    var popup = window.open('about:blank','_blank');
+    if(!popup) return toast('Autorisez l’ouverture d’un nouvel onglet pour consulter ces informations');
+    if(button){button.disabled=true;button.textContent='Chargement…';}
+    try{
+      var endpoint = '/api/integrations/gesco/children/'+encodeURIComponent(studentId)+'/'+resource;
+      var result = await serverRequest(endpoint);
+      var data = resource === 'financial-account' ? result && result.financialAccount : result && result.timetable;
+      if(!data) throw new Error('Informations GESCO indisponibles');
+      var title = resource === 'financial-account' ? 'Compte financier' : 'Emploi du temps';
+      var rows = '';
+      if(resource === 'financial-account'){
+        var charges = Array.isArray(data.charges) ? data.charges : [];
+        rows = charges.map(function(item){
+          return '<tr><td>'+safe(item.fee_label || item.fee_code || 'Frais')+'</td><td>'+safe(item.due_on || '—')+'</td><td>'+Number(item.amount_due_xaf || 0).toLocaleString('fr-FR')+' FCFA</td><td>'+Number(item.paid_xaf || 0).toLocaleString('fr-FR')+' FCFA</td><td>'+Number(item.balance_xaf || 0).toLocaleString('fr-FR')+' FCFA</td></tr>';
+        }).join('');
+        if(!rows) rows = '<tr><td colspan="5">Aucun frais enregistré pour cette année scolaire.</td></tr>';
+        var totals = data.totals || {};
+        rows += '<tr><th colspan="2">Total</th><th>'+Number(totals.dueXaf || 0).toLocaleString('fr-FR')+' FCFA</th><th>'+Number(totals.paidXaf || 0).toLocaleString('fr-FR')+' FCFA</th><th>'+Number(totals.balanceXaf || 0).toLocaleString('fr-FR')+' FCFA</th></tr>';
+      } else {
+        var days = ['','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
+        var entries = Array.isArray(data.entries) ? data.entries : [];
+        rows = entries.map(function(item){
+          var teacher = [item.teacher_first_names,item.teacher_last_name].filter(Boolean).join(' ');
+          return '<tr><td>'+safe(days[Number(item.weekday)] || item.weekday)+'</td><td>'+safe(String(item.starts_at || '').slice(0,5))+' – '+safe(String(item.ends_at || '').slice(0,5))+'</td><td>'+safe(item.subject_name || item.title || 'Cours')+'</td><td>'+safe(teacher || '—')+'</td><td>'+safe(item.room_label || '—')+'</td></tr>';
+        }).join('');
+        if(!rows) rows = '<tr><td colspan="5">Aucun cours programmé pour cette classe.</td></tr>';
+      }
+      var student = data.student || {};
+      var studentName = [student.last_name,student.first_names].filter(Boolean).join(' ') || 'Élève';
+      var headers = resource === 'financial-account'
+        ? '<th>Frais</th><th>Échéance</th><th>Montant dû</th><th>Payé</th><th>Solde</th>'
+        : '<th>Jour</th><th>Horaire</th><th>Matière</th><th>Enseignant</th><th>Salle</th>';
+      var html = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+'</title><style>body{font-family:Arial,sans-serif;background:#eef2f7;color:#18283d;margin:0;padding:18px}.card{max-width:1000px;margin:auto;background:white;padding:22px;border-radius:12px}h2{color:#173b66}table{width:100%;border-collapse:collapse;margin-top:18px;font-size:13px}th,td{border:1px solid #d5deea;padding:9px;text-align:left}th{background:#edf2f8}.toolbar{text-align:center;margin-bottom:14px}button{padding:10px 16px;background:#173b66;color:white;border:0;border-radius:8px}@media print{body{background:white;padding:0}.toolbar{display:none}.card{padding:0}}</style></head><body><div class="toolbar"><button onclick="window.print()">Imprimer / Enregistrer en PDF</button></div><main class="card"><h2>'+title+'</h2><p><b>Élève :</b> '+safe(studentName)+'</p><p><b>Classe :</b> '+safe(data.className || '')+' · <b>Année scolaire :</b> '+safe(data.schoolYearId || '')+'</p><table><thead><tr>'+headers+'</tr></thead><tbody>'+rows+'</tbody></table></main></body></html>';
+      popup.document.open();popup.document.write(html);popup.document.close();popup.focus();
+    }catch(error){
+      try{popup.close();}catch(e){}
+      toast((error && error.message) || 'Consultation GESCO impossible');
+    }finally{
+      if(button){button.disabled=false;button.textContent=resource === 'financial-account' ? 'Compte financier' : 'Emploi du temps';}
+    }
   };
   window.portalOpenGescoSequence = async function(studentId, sequence, button){
     if(typeof requireSession === 'function' && !requireSession()) return;
