@@ -79,7 +79,7 @@ async function request(path, method, body, token) {
         : '/api/integrations/portal/students/9001/' + resource;
       assert.equal(parsed.pathname, expectedPath);
       assert.equal(parsed.searchParams.get('schoolYearId'), '2026');
-      const token = String(options.headers.Authorization || '').replace(/^Bearer /, '');
+      const token = String(options.headers.authorization || options.headers.Authorization || '').replace(/^Bearer /, '');
       const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
       assert.equal(claims.iss, 'le-portail');
       assert.equal(claims.aud, 'gesco');
