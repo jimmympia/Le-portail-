@@ -311,6 +311,32 @@ function cleanAttach(att, acc) {
   return null;
 }
 
+function announcementClassExists(target) {
+  const wanted = norm(target);
+  if (!wanted || wanted === 'tous') return true;
+  const classes = Array.isArray(db.state.classes) ? db.state.classes : [];
+  return classes.some(item => {
+    const name = typeof item === 'string' ? item : item && (item.name || item.className || item.classe || item.label || item.code);
+    return !!name && norm(name) === wanted;
+  });
+}
+function cleanAnnouncement(raw, old, ctx) {
+  const title = String(raw.title == null ? (old && old.title) || '' : raw.title).trim();
+  const body = String(raw.body == null ? (old && old.body) || '' : raw.body).trim();
+  const target = String(raw.target == null ? (old && old.target) || 'Tous' : raw.target).trim();
+  if (!title || title.length > 120 || !body || body.length > 5000 || target.length > 100 || !announcementClassExists(target)) return null;
+  const out = old ? Object.assign({}, old) : Object.assign({}, raw);
+  out.title = title;
+  out.body = body;
+  out.target = target || 'Tous';
+  out.pinned = raw.pinned === undefined ? !!(old && old.pinned) : raw.pinned === true;
+  out.urgent = raw.urgent === undefined ? !!(old && old.urgent) : raw.urgent === true;
+  out.by = old ? old.by : ctx.label;
+  out.byAcc = old ? old.byAcc : ctx.acc.id;
+  if (!old) out.createdAt = raw.createdAt || new Date().toISOString();
+  return out;
+}
+
 /* Renvoie l'enregistrement fusionné, ou null si l'écriture n'est pas autorisée. */
 function authorize(key, old, raw, ctx) {
   const role = ctx.role, ref = ctx.ref;
@@ -346,12 +372,9 @@ function authorize(key, old, raw, ctx) {
       return rec;
     }
     case 'annonces': {
-      if (role === 'supervisor' && ctx.caps.annonces) {
-        if (old) return String(old.byAcc) === ctx.acc.id ? mergeRecord(key, old, pick(raw, ['title', 'body', 'target', 'pinned', 'urgent'])) : null;
-        if (JSON.stringify(raw).length > 20000) return null;
-        return Object.assign({}, raw, { by: ctx.label, byAcc: ctx.acc.id });
-      }
-      return null;
+      if (role !== 'supervisor' || !ctx.caps.annonces || JSON.stringify(raw).length > 20000) return null;
+      if (old && String(old.byAcc) !== String(ctx.acc.id)) return null;
+      return cleanAnnouncement(raw, old, ctx);
     }
     case 'profileRequests': {
       if (role !== 'parent' || old) return null;
