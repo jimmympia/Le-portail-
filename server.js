@@ -898,7 +898,7 @@ async function route(req, res, url, body, ip) {
     return { reportCard: payload.reportCard };
   }
 
-  const gescoParentDataMatch = /^\/api\/integrations\/gesco\/children\/([^/]+)\/(financial-account|timetable)$/.exec(p);
+  const gescoParentDataMatch = /^\/api\/integrations\/gesco\/children\/([^/]+)\/(financial-account|timetable|teacher-contacts)$/.exec(p);
   if (gescoParentDataMatch && m === 'GET') {
     need(acc.role === 'parent', 403, 'Consultation réservée au compte parent');
     const ctx = ctxFor(acc);
@@ -921,7 +921,7 @@ async function route(req, res, url, body, ip) {
       aud: 'gesco',
       sub: String(acc.refId),
       student_id: Number(studentId),
-      scope: resource === 'financial-account' ? 'finance:student-account:read' : 'timetable:student:read',
+      scope: resource === 'financial-account' ? 'finance:student-account:read' : resource === 'timetable' ? 'timetable:student:read' : 'teacher-contacts:class:read',
       jti: crypto.randomUUID(),
       iat: issuedAt,
       exp: issuedAt + 90
@@ -934,7 +934,7 @@ async function route(req, res, url, body, ip) {
     let endpoint;
     try {
       endpoint = new URL('/api/integrations/portal/students/' + encodeURIComponent(studentId) +
-        (resource === 'financial-account' ? '/financial-account' : '/timetable'), gescoBaseUrl);
+        (resource === 'financial-account' ? '/financial-account' : resource === 'timetable' ? '/timetable' : '/teacher-contacts'), gescoBaseUrl);
       need(['http:', 'https:'].includes(endpoint.protocol) && !endpoint.username && !endpoint.password, 503, 'Adresse de GESCO invalide');
     } catch (error) {
       if (error instanceof HttpError) throw error;
@@ -955,7 +955,8 @@ async function route(req, res, url, body, ip) {
     if (upstream.status === 404) {
       throw new HttpError(404, resource === 'financial-account'
         ? 'Aucun compte financier disponible pour cet enfant et cette année'
-        : 'Aucun emploi du temps disponible pour cet enfant et cette année');
+        : resource === 'timetable' ? 'Aucun emploi du temps disponible pour cet enfant et cette année'
+        : 'Aucune affectation enseignante disponible pour cet enfant et cette année');
     }
     if (!upstream.ok) {
       if (upstream.status === 401 || upstream.status === 503) throw new HttpError(503, 'La connexion sécurisée avec GESCO doit être vérifiée');
@@ -969,8 +970,12 @@ async function route(req, res, url, body, ip) {
         Array.isArray(payload.payments) && payload.totals, 502, 'Compte financier GESCO invalide');
       return { financialAccount: payload };
     }
-    need(payload && Array.isArray(payload.entries) && payload.className, 502, 'Emploi du temps GESCO invalide');
-    return { timetable: payload };
+    if (resource === 'timetable') {
+      need(payload && Array.isArray(payload.entries) && payload.className, 502, 'Emploi du temps GESCO invalide');
+      return { timetable: payload };
+    }
+    need(payload && Array.isArray(payload.teachers) && payload.className, 502, 'Coordonnées enseignants GESCO invalides');
+    return { teacherContacts: payload };
   }
   if (p === '/api/sync' && m === 'POST') { const out = sync(acc, body); if (acc.role === 'admin') gcFiles().catch(() => {}); return out; }
   if (p === '/api/messages' && m === 'POST') return publishMessage(acc, body);
