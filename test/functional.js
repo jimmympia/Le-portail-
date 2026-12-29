@@ -70,6 +70,15 @@ async function request(path, method, body, token) {
     global.fetch = async (url, options) => {
       if (String(url).startsWith(base)) return originalFetch(url, options);
       const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/report-cards/sequences/1')) {
+        assert.equal(parsed.searchParams.get('schoolYearId'), '2026');
+        const token = String(options.headers.authorization || options.headers.Authorization || '').replace(/^Bearer /, '');
+        const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+        assert.equal(claims.student_id, 9001);
+        assert.equal(claims.sequence_number, 1);
+        assert.equal(claims.scope, 'report-cards:sequence:read');
+        return new Response(JSON.stringify({ error: 'PUBLISHED_SEQUENCE_NOT_FOUND' }), { status: 404, headers: { 'content-type': 'application/json' } });
+      }
       const resource = Object.keys(resources).find(key => key === 'report-card-sequence-2'
         ? parsed.pathname.endsWith('/report-cards/sequences/2')
         : parsed.pathname.endsWith('/' + key));
@@ -96,6 +105,11 @@ async function request(path, method, body, token) {
       const bulletin = await request('/api/integrations/gesco/children/9001/report-cards/sequences/2', 'GET', undefined, parent);
       assert.equal(bulletin.reportCard.period.sequenceNumber, 2);
       assert.equal(bulletin.reportCard.average, 14.25);
+      const unpublishedBulletin = await fetch(base + '/api/integrations/gesco/children/9001/report-cards/sequences/1', {
+        headers: { authorization: 'Bearer ' + parent }
+      });
+      assert.equal(unpublishedBulletin.status, 404, 'un bulletin GESCO non publié doit rester inaccessible au parent');
+      assert.match((await unpublishedBulletin.json()).error, /pas encore publié|disponible/i);
       const contacts = await request('/api/integrations/gesco/children/9001/teacher-contacts', 'GET', undefined, parent);
       assert.equal(contacts.teacherContacts.className, '6e A');
       assert.equal(contacts.teacherContacts.teachers[0].name, 'Enseignant Test');
@@ -112,7 +126,7 @@ async function request(path, method, body, token) {
         headers: { authorization: 'Bearer ' + parent }
       });
       assert.equal(deniedBulletin.status, 403, 'un parent ne peut pas consulter le bulletin GESCO d’un autre enfant');
-      assert.equal(upstreamCalls.length, 4, 'GESCO est appelé uniquement pour les quatre ressources autorisées');
+      assert.equal(upstreamCalls.length, 5, 'GESCO est appelé uniquement pour les bulletins et les trois ressources autorisées');
 
       // Une année scolaire doit être un entier positif, jamais une chaîne coercible.
       const linkedChild = _db().state.parents.find(item => item.id === 101).children[0];
