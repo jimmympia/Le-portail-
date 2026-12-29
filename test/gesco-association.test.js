@@ -52,5 +52,8 @@ const csvEscape = vm.runInNewContext('(' + csvSource.replace('function csvEscape
 assert.equal(csvEscape('=1+1'), "'=1+1");
 assert.equal(csvEscape('  @SUM(A1:A2)'), "'  @SUM(A1:A2)");
 assert.equal(csvEscape('-2+3'), "'-2+3");
+assert.equal(csvEscape('+SUM(A1:A2)'), "'+SUM(A1:A2)");
+assert.equal(csvEscape('\\t=1+1'), "'\\t=1+1", 'un tabulation initiale ne doit pas laisser une formule active');
+assert.equal(csvEscape('\\r@SUM(A1:A2)'), "'\\r@SUM(A1:A2", 'un retour chariot initial ne doit pas laisser une formule active');
 assert.equal(csvEscape('Nom; avec séparateur'), '"Nom; avec séparateur"');
 assert.equal(csvEscape('texte "cité"'), '"texte ""cité"""');
