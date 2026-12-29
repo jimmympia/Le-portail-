@@ -3695,7 +3695,7 @@ function gescoStudentSearchMarkup(existingId) {
     + '<input class="child-gesco-query" placeholder="Matricule, nom, prénom ou classe" style="flex:1;min-width:180px">'
     + '<button class="btn secondary" type="button" onclick="searchGescoStudents(this)">Rechercher</button></div>'
     + '<select class="child-gesco-results" style="width:100%;margin-top:8px" onchange="selectGescoStudent(this)"><option value="">Sélectionnez un résultat après recherche</option></select>'
-    + '<input class="child-gesco-id" type="hidden" value="' + esc(oldId) + '">'
+    + '<input class="child-gesco-id" type="hidden" value="" data-legacy-id="' + esc(oldId) + '" data-verified="false">'
     + '<small class="muted child-gesco-status">' + (oldId ? 'Identifiant GESCO déjà enregistré : ' + esc(oldId) + '. Recherchez l’élève pour confirmer ou remplacer ce lien.' : 'Aucun élève GESCO associé pour le moment.') + '</small></div>';
 }
 async function searchGescoStudents(button) {
@@ -3742,7 +3742,7 @@ function selectGescoStudent(select) {
   var name = row.querySelector(".child-name");
   var classSelect = row.querySelector(".child-class");
   var status = row.querySelector(".child-gesco-status");
-  if (id) id.value = select.value;
+  if (id) { id.value = select.value; id.dataset.verified = "true"; id.dataset.legacyId = ""; }
   if (name && option.dataset.name) name.value = option.dataset.name;
   if (classSelect && option.dataset.className) {
     var found = Array.from(classSelect.options).some(function(item) { return item.value === option.dataset.className; });
@@ -3771,7 +3771,7 @@ function addChildRow(){
   row.style.marginBottom = "8px";
   row.innerHTML = '<div class="field" style="margin:0"><label>Nom de l\'élève</label><input class="child-name" placeholder="Nom élève"></div>'
     + '<div class="field" style="margin:0"><label>Classe</label><select class="child-class">' + classOpts + '</select></div>'
-    + gescoStudentSearchMarkup("")
+    + gescoStudentSearchMarkup("");
   box.appendChild(row);
 }
 
@@ -3786,7 +3786,8 @@ function collectChildren(){
     var gescoStudentId = gescoIds[i] ? gescoIds[i].value.trim() : "";
     if (n) {
       var child = { name: n, className: c };
-      if (gescoStudentId) child.gescoStudentId = gescoStudentId;
+      if (gescoStudentId && gescoIds[i].dataset.verified === "true") child.gescoStudentId = gescoStudentId;
+      else if (gescoIds[i] && gescoIds[i].dataset.legacyId) child.legacyGescoStudentId = gescoIds[i].dataset.legacyId;
       kids.push(child);
     }
   }
