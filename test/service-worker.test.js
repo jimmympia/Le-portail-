@@ -39,7 +39,7 @@ function dispatchFetch(h, url, options = {}) {
   let handled = false;
   let response;
   h.listeners.get('fetch')({
-    request: { url, method: options.method || 'GET', mode: options.mode || 'cors' },
+    request: { url, method: options.method || 'GET', mode: options.mode || 'cors', toString() { return url; } },
     respondWith(promise) { handled = true; response = promise; },
   });
   return { handled, response };
