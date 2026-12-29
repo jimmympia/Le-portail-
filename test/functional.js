@@ -374,16 +374,43 @@ async function request(path, method, body, token) {
     const newPinLogin = await request('/api/auth/login', 'POST', { username: 'Parent Test', password: '7392' });
     assert.ok(newPinLogin.token, 'le nouveau code permet une nouvelle connexion');
 
-    // Le comptable ne doit pas recevoir les listes nominatives de la vie scolaire.
+    // Vérification des droits propres à chaque fonction de direction.
     await request('/api/sync', 'POST', {
       baseRevision: _db().revision,
-      state: { staff: [{ id: 77, name: 'Comptable Test', role: 'comptable', phone: '699000077' }] }
+      state: { staff: [
+        { id: 77, name: 'Comptable Test', role: 'comptable', phone: '699000077' },
+        { id: 78, name: 'Vice Test', role: 'vice', phone: '699000078' },
+        { id: 79, name: 'Prefet Test', role: 'prefet', phone: '699000079' },
+        { id: 80, name: 'Surveillant Test', role: 'surveillant', phone: '699000080' }
+      ] }
     }, admin);
-    const comptableSetup = await request('/api/auth/setup', 'POST', { username: 'Comptable Test', pin: '9573' });
-    const comptableSync = await request('/api/sync', 'POST', { baseRevision: _db().revision, state: {} }, comptableSetup.token);
-    assert.deepEqual(comptableSync.state.parents, [], 'le comptable ne reçoit pas la liste des parents');
-    assert.deepEqual(comptableSync.state.students, [], 'le comptable ne reçoit pas la liste des élèves');
-    assert.deepEqual(comptableSync.state.teachers, [], 'le comptable ne reçoit pas la liste des enseignants');
+    const staffProfiles = [
+      { username: 'Comptable Test', role: 'comptable' },
+      { username: 'Vice Test', role: 'vice' },
+      { username: 'Prefet Test', role: 'prefet' },
+      { username: 'Surveillant Test', role: 'surveillant' }
+    ];
+    for (const profile of staffProfiles) {
+      const setup = await request('/api/auth/setup', 'POST', { username: profile.username, pin: '9573' });
+      assert.ok(setup.token, 'le compte ' + profile.username + ' peut être activé');
+      const snapshot = await request('/api/sync', 'POST', { baseRevision: _db().revision, state: {} }, setup.token);
+      assert.equal(snapshot.state.supervisor.staffRole, profile.role, 'le rôle ' + profile.role + ' est conservé');
+      if (profile.role === 'comptable') {
+        assert.deepEqual(snapshot.state.parents, [], 'le comptable ne reçoit pas la liste des parents');
+        assert.deepEqual(snapshot.state.students, [], 'le comptable ne reçoit pas la liste des élèves');
+        assert.deepEqual(snapshot.state.teachers, [], 'le comptable ne reçoit pas la liste des enseignants');
+        assert.deepEqual(snapshot.state.grades, [], 'le comptable ne reçoit pas les notes');
+        assert.deepEqual(snapshot.state.absences, [], 'le comptable ne reçoit pas les absences');
+        assert.deepEqual(snapshot.state.bulletins, [], 'le comptable ne reçoit pas les bulletins');
+      } else {
+        assert.ok(snapshot.state.teachers.length > 0, 'le profil ' + profile.role + ' consulte les enseignants');
+        assert.ok(snapshot.state.students.length > 0, 'le profil ' + profile.role + ' consulte les élèves');
+        assert.ok(snapshot.state.grades.length >= 0, 'le profil ' + profile.role + ' reçoit la collection de notes');
+        if (profile.role === 'surveillant') {
+          assert.deepEqual(snapshot.state.bulletins, [], 'le surveillant général ne reçoit pas les bulletins');
+        }
+      }
+    }
 
     process.stdout.write('Tests fonctionnels réussis : authentification, envoi parent, pièces jointes privées, limitation des envois, journal d’audit, immutabilité et non-suppression des messages.\n');
   } finally {
