@@ -213,6 +213,22 @@ async function request(path, method, body, token) {
 
     const finalParent = await request('/api/sync', 'POST', { baseRevision: deleteSync.revision, state: { messages: [sent] } }, parent);
     assert.equal(finalParent.state.messages[0].body, 'Message original', 'le parent retrouve le message intact');
+
+    // Les modifications de rattachement GESCO sont journalisées côté serveur et invisibles aux parents.
+    const changedParents = JSON.parse(JSON.stringify(adminPull.state.parents));
+    const auditParent = changedParents.find(item => String(item.id) === '101');
+    assert.ok(auditParent && auditParent.children && auditParent.children[0], 'le parent de test possède un enfant');
+    auditParent.children[0].gescoStudentId = '9003';
+    auditParent.children[0].gescoSchoolYearId = 2027;
+    const changedLinkSync = await request('/api/sync', 'POST', { baseRevision: finalParent.revision, state: { parents: changedParents } }, admin);
+    assert.ok(changedLinkSync.state.parentLinkAudit.some(item => item.parentId === '101' && item.action === 'changed' && item.previousStudentId === '9001' && item.studentId === '9003'), 'le changement de lien GESCO est audité');
+    const parentAuditView = await request('/api/sync', 'POST', { baseRevision: changedLinkSync.revision, state: { messages: [sent] } }, parent);
+    assert.equal(parentAuditView.state.parentLinkAudit, undefined, 'le journal des rattachements reste invisible au parent');
+    const unlinkedParents = JSON.parse(JSON.stringify(changedParents));
+    delete unlinkedParents.find(item => String(item.id) === '101').children[0].gescoStudentId;
+    delete unlinkedParents.find(item => String(item.id) === '101').children[0].gescoSchoolYearId;
+    const unlinkedSync = await request('/api/sync', 'POST', { baseRevision: parentAuditView.revision, state: { parents: unlinkedParents } }, admin);
+    assert.ok(unlinkedSync.state.parentLinkAudit.some(item => item.parentId === '101' && item.action === 'unlinked' && item.previousStudentId === '9003'), 'le retrait du lien GESCO est audité');
     process.stdout.write('Tests fonctionnels réussis : authentification, envoi parent, pièces jointes privées, limitation des envois, journal d’audit, immutabilité et non-suppression des messages.\n');
   } finally {
     await new Promise(resolve => server.close(resolve));
