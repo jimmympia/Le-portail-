@@ -74,6 +74,12 @@ async function request(path, method, body, token) {
     assert.equal(ownFile.status, 200, 'le parent expéditeur peut récupérer sa pièce jointe');
     const otherFile = await fetch(base + '/api/attachments/' + uploaded.id, { headers: { authorization: 'Bearer ' + otherParent } });
     assert.equal(otherFile.status, 404, 'un autre parent ne peut pas récupérer la pièce jointe');
+    const forged = Object.assign({}, sent, { id: 'forged-attachment', subject: 'Fichier tiers', body: 'Test', attach: { fileId: uploaded.id, name: uploaded.name, size: uploaded.size, type: uploaded.mime } });
+    const forgedResponse = await fetch(base + '/api/messages', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + otherParent },
+      body: JSON.stringify({ message: Object.assign({}, forged, { parentId: 102, senderId: 'parent:102', from: 'Autre Parent' }) })
+    });
+    assert.equal(forgedResponse.status, 403, 'un parent ne peut pas rattacher le fichier privé d’un autre parent');
     const adminFile = await fetch(base + '/api/attachments/' + uploaded.id, { headers: { authorization: 'Bearer ' + admin } });
     assert.equal(adminFile.status, 200, 'l’administration peut récupérer la pièce jointe');
 
