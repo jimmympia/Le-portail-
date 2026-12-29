@@ -147,16 +147,8 @@ function ensureAdmin() {
 
 /* ---------- sessions et limitation de débit ---------- */
 const attempts = new Map();
-const parentMessageAttempts = new Map();
-function allowParentMessage(acc) {
-  const now = Date.now(), key = String(acc.id), windowMs = 10 * 60 * 1000, max = 5;
-  const recent = (parentMessageAttempts.get(key) || []).filter(t => now - t < windowMs);
-  if (recent.length >= max) { parentMessageAttempts.set(key, recent); return false; }
-  recent.push(now); parentMessageAttempts.set(key, recent);
-  if (parentMessageAttempts.size > 5000) {
-    for (const [id, times] of parentMessageAttempts) if (!times.some(t => now - t < windowMs)) parentMessageAttempts.delete(id);
-  }
-  return true;
+async function allowParentMessage(acc) {
+  return store.consumeRateLimit('parent-message:' + String(acc.id), Date.now(), 10 * 60 * 1000, 5);
 }
 function tooMany(key, max = 8, win = 10 * 60 * 1000) { const a = attempts.get(key); return !!(a && a.n >= max && Date.now() - a.t < win); }
 function noteFail(key, win = 10 * 60 * 1000) { const a = attempts.get(key); if (!a || Date.now() - a.t > win) attempts.set(key, { n: 1, t: Date.now() }); else a.n++; }
@@ -289,8 +281,7 @@ function authorize(key, old, raw, ctx) {
             raw.to !== 'Administration' || raw.recipientRole !== 'admin' || raw.recipientId != null ||
             raw.group || raw.groupId || typeof raw.body !== 'string' ||
             !raw.body.trim() || raw.body.length > 5000 ||
-            typeof raw.subject !== 'string' || !raw.subject.trim() || raw.subject.length > 120 ||
-            !allowParentMessage(ctx.acc)) return null;
+            typeof raw.subject !== 'string' || !raw.subject.trim() || raw.subject.length > 120) return null;
         raw = Object.assign({}, raw, {
           from: ctx.me.name, to: 'Administration', parentId: ref,
           senderRole: 'parent', senderId: 'parent:' + ref,
@@ -369,7 +360,7 @@ function authorize(key, old, raw, ctx) {
   return null;
 }
 
-function mergeShared(key, postedArr, ctx, base, allowDelete, rev) {
+async function mergeShared(key, postedArr, ctx, base, allowDelete, rev) {
   const cur = db.state[key] || (db.state[key] = []);
   const map = new Map(cur.map(r => [String(r.id), r]));
   let changed = false;
@@ -380,6 +371,7 @@ function mergeShared(key, postedArr, ctx, base, allowDelete, rev) {
     const old = map.get(id);
     const res = authorize(key, old, raw, ctx);
     if (!res) continue;
+    if (key === 'messages' && !old && ctx.role === 'parent') need(await allowParentMessage(ctx.acc), 429, 'Vous avez atteint la limite de 5 messages en 10 minutes. Réessayez plus tard.');
     if (res._replaces) { res._replaces.forEach(x => map.delete(String(x))); delete res._replaces; }
     if (!old || !same(old, res)) {
       res._rev = rev; map.set(id, res); changed = true;
@@ -518,7 +510,7 @@ function setupPin(body, ip) {
   return { token, expiresIn: SESSION_TTL, user: publicUser(a) };
 }
 
-function sync(acc, body) {
+async function sync(acc, body) {
   need(isObj(body) && isObj(body.state), 400, 'État manquant');
   const ctx = ctxFor(acc), posted = body.state, base = Number(body.baseRevision || 0);
   const rev = db.revision + 1;
@@ -546,7 +538,7 @@ function sync(acc, body) {
     }
   }
   const allowDelete = acc.role === 'admin' && !serverWins;
-  SHARED.forEach(k => { if (Array.isArray(posted[k]) && mergeShared(k, posted[k], ctx, base, allowDelete, rev)) changed = true; });
+  for (const k of SHARED) if (Array.isArray(posted[k]) && await mergeShared(k, posted[k], ctx, base, allowDelete, rev)) changed = true;
   if (changed) {
     db.revision = rev;
     schedulePush({ messages: (db.state.messages || []).filter(m => !prev.messages.has(String(m.id))), annonces: (db.state.annonces || []).filter(m => !prev.annonces.has(String(m.id))), absences: (db.state.absences || []).filter(m => !prev.absences.has(String(m.id))),
@@ -560,7 +552,7 @@ function sync(acc, body) {
   return res;
 }
 
-function publishMessage(acc, body) {
+async function publishMessage(acc, body) {
   need(isObj(body) && isObj(body.message) && body.message.id != null, 400, 'Message invalide');
   const ctx = ctxFor(acc), rev = db.revision + 1;
   const arr = db.state.messages || (db.state.messages = []);
@@ -568,7 +560,8 @@ function publishMessage(acc, body) {
   const raw = Object.assign({}, body.message); delete raw._rev;
   const res = authorize('messages', old, raw, ctx);
   need(res, 403, 'Envoi non autorisé');
-  if (!old) { res.sentAt = res.sentAt || new Date().toISOString(); res.deliveryStatus = 'sent'; res._rev = rev; arr.push(res); db.revision = rev; schedulePush({ messages: [res] }); }
+  if (!old && acc.role === 'parent') need(await allowParentMessage(acc), 429, 'Vous avez atteint la limite de 5 messages en 10 minutes. Réessayez plus tard.');
+  if (!old) { res.sentAt = res.sentAt || new Date().toISOString(); res.deliveryStatus = 'sent'; res._rev = rev; arr.push(res); db.revision = rev; appendMessageAudit('message_created', { messageId: res.id, conversationKey: res.threadId || res.conversationId || res.parentId || res.groupId || null }, ctx, { senderRole: res.senderRole || ctx.role }); schedulePush({ messages: [res] }); }
   else if (!same(old, res)) { Object.assign(old, res, { _rev: rev }); db.revision = rev; }
   persist();
   const stored = old || res;
@@ -579,6 +572,7 @@ function markRead(acc, id, body) {
   const ctx = ctxFor(acc), m = (db.state.messages || []).find(x => String(x.id) === String(id));
   need(m && visibleMsg(m, ctx), 404, 'Message introuvable');
   const when = (isObj(body) && body.readAt) || new Date().toISOString();
+  const wasRead = !!m.read, previousReadBy = JSON.stringify(m.readBy || {});
   const key = acc.role === 'admin' ? 'admin' : acc.role + ':' + acc.refId;
   m.readBy = Object.assign({}, m.readBy || {}, { [key]: when });
   const direct = !m.group && !m.groupId;
@@ -588,6 +582,7 @@ function markRead(acc, id, body) {
   else toMe = !!(ctx.me && (m.to === ctx.me.name || (m.recipientRole === acc.role && String(m.recipientId) === String(ctx.ref))));
   if (direct && toMe) { m.read = true; m.readAt = m.readAt || when; m.deliveryStatus = 'read'; }
   m._rev = db.revision = db.revision + 1;
+  if (!wasRead && m.read || previousReadBy !== JSON.stringify(m.readBy || {})) appendMessageAudit('message_read', { messageId: m.id, conversationKey: m.threadId || m.conversationId || m.parentId || m.groupId || null }, ctx, { read: !!m.read });
   persist();
   return { status: m.read ? 'read' : 'delivered', message: m };
 }
@@ -1040,8 +1035,8 @@ async function route(req, res, url, body, ip) {
     need(payload && Array.isArray(payload.teachers) && payload.className, 502, 'Coordonnées enseignants GESCO invalides');
     return { teacherContacts: payload };
   }
-  if (p === '/api/sync' && m === 'POST') { const out = sync(acc, body); if (acc.role === 'admin') gcFiles().catch(() => {}); return out; }
-  if (p === '/api/messages' && m === 'POST') return publishMessage(acc, body);
+  if (p === '/api/sync' && m === 'POST') { const out = await sync(acc, body); if (acc.role === 'admin') gcFiles().catch(() => {}); return out; }
+  if (p === '/api/messages' && m === 'POST') return await publishMessage(acc, body);
   let mm = /^\/api\/messages\/([^/]+)\/read$/.exec(p);
   if (mm && m === 'POST') return markRead(acc, decodeURIComponent(mm[1]), body);
   if (p === '/api/notifications/sync' && m === 'POST') return syncNotifications(acc, body);
