@@ -89,8 +89,15 @@ Un seul service qui fait deux choses : il **héberge l'application** (dossier `p
 - Un seul dossier en attente à la fois ; un numéro déjà utilisé par une autre personne est refusé. Après acceptation d'un nouveau nom, le parent se connecte avec ce nouveau nom.
 
 ### Pièces jointes et justificatifs sur le serveur
-- Photos, PDF et fichiers Word des **messages** et des **justificatifs d'absence** sont stockés sur le serveur (table `pp_files`), plus dans la mémoire des téléphones ni dans la base de données principale. Formats : PDF, JPG, PNG, WEBP, DOCX ; **6 Mo** maximum (`MAX_ATTACH_MB`) ; les photos sont réduites automatiquement avant l'envoi.
-- Le type du fichier est contrôlé d'après son **contenu**. Chaque fichier n'est lisible que par son auteur, l'administrateur et les personnes qui voient le message ou l'absence concernés. Les fichiers jamais rattachés sont supprimés après 14 jours.
+- En mode connecté, les pièces jointes des **messages** et des **justificatifs d'absence** sont téléversées dans le stockage privé du serveur (table `pp_files`), puis les messages ne conservent que l'identifiant du fichier. L'interface limite actuellement les envois à **2 Mo** ; le serveur accepte jusqu'à 6 Mo (`MAX_ATTACH_MB`).
+- Hors connexion, les fichiers restent intégrés au message et sont limités à **200 Ko** pour éviter de gonfler les synchronisations locales.
+- Formats acceptés : PDF, JPG, PNG, WEBP, DOCX. Le type est contrôlé d'après le **contenu**. Chaque fichier est lisible par son auteur, l'administrateur et les personnes qui voient le message ou l'absence concernés. Les fichiers jamais rattachés sont supprimés après 14 jours.
+- Le téléchargement et l'aperçu des pièces jointes serveur passent par une route authentifiée ; un autre parent ne peut pas récupérer le fichier en devinant son identifiant.
+
+### Limitation des messages des parents
+- Un parent peut envoyer au maximum **5 nouveaux messages en 10 minutes**.
+- Avec PostgreSQL, les tentatives sont enregistrées dans `pp_rate_limits` et contrôlées atomiquement sous verrou transactionnel : la limite est partagée entre les instances du serveur.
+- En mode fichier local, la limite est conservée en mémoire du processus ; ce mode est prévu pour une instance unique et ne fournit pas une limitation distribuée.
 
 ## À savoir
 
