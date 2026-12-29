@@ -651,13 +651,16 @@ function syncNotifications(acc, body) {
   return { notifications: db.notifs[acc.id], serverTime: new Date().toISOString() };
 }
 
-function changePassword(acc, body) {
+function changePassword(acc, body, currentSessionHash) {
   need(isObj(body), 400, 'Requête invalide');
   const cur = String(body.currentPassword || ''), next = String(body.newPassword || '');
   if (acc.role === 'admin') need(next.length >= 6 && next !== '1234', 400, 'Nouveau mot de passe trop faible (6 caractères minimum)');
   else need(/^\d{4}$/.test(next) && !weakPin(next), 400, 'Le code doit comporter 4 chiffres (évitez 1234, 0000, 1111…)');
   need(verifyCred(acc.cred, cur), 403, 'Mot de passe actuel incorrect');
   acc.cred = hashPw(next);
+  for (const [hash, session] of Object.entries(db.sessions)) {
+    if (session.acc === acc.id && hash !== currentSessionHash) delete db.sessions[hash];
+  }
   persist();
   return { ok: true };
 }
@@ -845,7 +848,10 @@ async function route(req, res, url, body, ip) {
   const acc = authenticate(req);
   need(acc, 401, 'Session expirée ou invalide');
   if (p === '/api/auth/logout' && m === 'POST') { const h = sha256(/^Bearer (.+)$/.exec(req.headers.authorization)[1]); delete db.sessions[h]; persist(); return { ok: true }; }
-  if (p === '/api/auth/password' && m === 'POST') return changePassword(acc, body);
+  if (p === '/api/auth/password' && m === 'POST') {
+    const tokenMatch = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+    return changePassword(acc, body, sha256(tokenMatch[1]));
+  }
   if (p === '/api/push/subscribe' && m === 'POST') return subscribePush(acc, body);
   if (p === '/api/push/unsubscribe' && m === 'POST') return unsubscribePush(acc, body);
   if (p === '/api/push/test' && m === 'POST') { const r = await pushToAccount(acc, { title: 'Notifications activées ✓', body: 'Vous recevrez ici les nouveaux messages et annonces.', tag: 'pp-test', page: 'home' }); return Object.assign({ devices: subsOf(acc.id).length }, r); }
