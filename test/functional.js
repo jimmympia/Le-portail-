@@ -251,7 +251,8 @@ async function request(path, method, body, token) {
     assert.equal(blocked.status, 429, 'le sixième message dans la fenêtre est bloqué');
 
     const adminPull = await request('/api/sync', 'POST', { baseRevision: 1, state: { messages: [sent] } }, admin);
-    assert.equal(adminPull.state.messages.length, 5, 'l’administration reçoit tous les messages autorisés');
+    assert.equal(adminPull.state.messages.length, 6, 'l’administration reçoit tous les messages autorisés, y compris le message de test');
+    assert.ok(adminPull.state.messages.some(x => x.id === 'forged-private-message'), 'le message tiers reste visible à son destinataire administratif');
     assert.ok(adminPull.state.messages.some(x => x.id === 'functional-message-1'), 'le message initial est présent');
     assert.ok(Array.isArray(adminPull.state.messageAudit), 'le journal est visible à l’administration');
     assert.ok(adminPull.state.messageAudit.some(x => x.event === 'message_created'), 'la création est journalisée');
@@ -271,7 +272,7 @@ async function request(path, method, body, token) {
       baseRevision: protectedSync.revision,
       state: { messages: [] }
     }, admin);
-    assert.equal(deleteSync.state.messages.length, 5, 'une synchronisation sans message ne supprime aucun message');
+    assert.equal(deleteSync.state.messages.length, 6, 'une synchronisation sans message ne supprime aucun message');
 
     const finalParent = await request('/api/sync', 'POST', { baseRevision: deleteSync.revision, state: { messages: [sent] } }, parent);
     assert.equal(finalParent.state.messages[0].body, 'Message original', 'le parent retrouve le message intact');
