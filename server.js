@@ -94,7 +94,7 @@ function provision(kind, rec) {
   let acc = db.accounts[id], created = false;
   if (!acc) { acc = db.accounts[id] = { id, role: staff ? 'supervisor' : kind, refId: rec.id, cred: null, pending: true }; created = true; }
   acc.role = staff ? 'supervisor' : kind;
-  acc.staffRole = staff ? (STAFF_ROLES[rec.role] && rec.role !== 'surveillant' ? rec.role : 'vice') : (kind === 'supervisor' ? 'surveillant' : undefined);
+  acc.staffRole = staff ? (STAFF_ROLES[rec.role] ? rec.role : 'vice') : (kind === 'supervisor' ? 'surveillant' : undefined);
   acc.label = acc.staffRole ? STAFF_ROLES[acc.staffRole].label : undefined;
   acc.name = rec.name || acc.name || kind;
   acc.names = (kind === 'supervisor' ? [rec.name, rec.username || 'surveillant', 'surveillant'] : [rec.name]).filter(Boolean);
