@@ -264,9 +264,9 @@ async function request(path, method, body, token) {
       baseRevision: adminPull.revision,
       state: { messages: [tampered] }
     }, admin);
-    assert.equal(protectedSync.state.messages[0].body, 'Message original', 'le contenu est immuable');
-    assert.equal(protectedSync.state.messages[0].subject, 'Demande de renseignement', 'l’objet est immuable');
-    assert.equal(protectedSync.state.messages[0].from, 'Parent Test', 'l’expéditeur est immuable');
+    assert.equal(protectedSync.state.messages.find(x => x.id === sent.id).body, 'Message original', 'le contenu est immuable');
+    assert.equal(protectedSync.state.messages.find(x => x.id === sent.id).subject, 'Demande de renseignement', 'l’objet est immuable');
+    assert.equal(protectedSync.state.messages.find(x => x.id === sent.id).from, 'Parent Test', 'l’expéditeur est immuable');
 
     const deleteSync = await request('/api/sync', 'POST', {
       baseRevision: protectedSync.revision,
@@ -275,7 +275,7 @@ async function request(path, method, body, token) {
     assert.equal(deleteSync.state.messages.length, 6, 'une synchronisation sans message ne supprime aucun message');
 
     const finalParent = await request('/api/sync', 'POST', { baseRevision: deleteSync.revision, state: { messages: [sent] } }, parent);
-    assert.equal(finalParent.state.messages[0].body, 'Message original', 'le parent retrouve le message intact');
+    assert.equal(finalParent.state.messages.find(x => x.id === sent.id).body, 'Message original', 'le parent retrouve le message intact');
 
     // Les modifications de rattachement GESCO sont journalisées côté serveur et invisibles aux parents.
     const changedParents = JSON.parse(JSON.stringify(adminPull.state.parents));
