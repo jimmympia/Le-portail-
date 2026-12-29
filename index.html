@@ -2857,52 +2857,50 @@ function formatSize(bytes){
   return (bytes/1048576).toFixed(1) + " Mo";
 }
 
-/** Lit le fichier sélectionné et retourne une Promise { name, size, type, data } (data = dataURL base64) */
+/** Lit une pièce jointe : stockage serveur privé en ligne, petit secours local hors connexion. */
 function readAttachment(input){
   return new Promise(function(resolve){
     var f = input && input.files && input.files[0];
     if (!f) return resolve(null);
-    // Limite ~2 Mo pour rester dans localStorage
-    if (f.size > 2 * 1024 * 1024) {
-      toast("Fichier trop volumineux (max 2 Mo)");
-      return resolve(null);
-    }
+    var online = typeof ppServerFilesOn === "function" && ppServerFilesOn();
+    var max = online ? 2 * 1024 * 1024 : 200 * 1024;
+    if (f.size > max) { toast("Fichier trop volumineux : maximum " + (online ? "2 Mo" : "200 Ko hors connexion")); return resolve(null); }
+    var ext = String(f.name || "").split(".").pop().toLowerCase();
+    if (!/^(pdf|jpe?g|png|webp|docx)$/.test(ext)) { toast("Format accepté : PDF, JPG, PNG, WEBP ou DOCX"); return resolve(null); }
     var reader = new FileReader();
-    reader.onload = function(){
-      resolve({
-        name: f.name,
-        size: formatSize(f.size),
-        type: f.type || "application/octet-stream",
-        data: reader.result  // data:mime;base64,...
-      });
+    reader.onload = async function(){
+      var data = String(reader.result || "");
+      if (!data) { toast("Lecture du fichier impossible"); return resolve(null); }
+      if (online) {
+        try {
+          var stored = await apiRequest("/api/attachments", { method:"POST", body:JSON.stringify({ name:f.name, data:data }) });
+          return resolve({ name:stored.name || f.name, size:formatSize(f.size), type:stored.mime || f.type || "application/octet-stream", fileId:stored.id });
+        } catch (e) { toast("Pièce jointe non envoyée : " + (e.message || "échec du stockage")); return resolve(null); }
+      }
+      resolve({ name:f.name, size:formatSize(f.size), type:f.type || "application/octet-stream", data:data });
     };
-    reader.onerror = function(){
-      toast("Erreur de lecture du fichier");
-      resolve(null);
-    };
+    reader.onerror = function(){ toast("Erreur de lecture du fichier"); resolve(null); };
     reader.readAsDataURL(f);
   });
 }
 
-/** Télécharge une pièce jointe stockée */
-function downloadAttach(attach){
+/** Télécharge une pièce jointe après contrôle des droits par le serveur. */
+async function downloadAttach(attach){
   if (!attach) return;
-  if (!attach.data) {
-    toast("Contenu non disponible (ancien message simulé)");
-    return;
-  }
   try {
-    var a = document.createElement("a");
-    a.href = attach.data;
-    a.download = attach.name || "piece-jointe";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  } catch (e) {
-    toast("Impossible de télécharger le fichier");
-  }
+    var href = attach.data, revoke = false;
+    if (attach.fileId) {
+      if (!ppServerFilesOn()) return toast("Reconnectez-vous pour télécharger cette pièce jointe");
+      var resp = await fetch(apiUrl("/api/attachments/" + encodeURIComponent(attach.fileId)), { headers:{ Authorization:"Bearer " + state.api.sessionToken } });
+      if (!resp.ok) throw new Error(resp.status === 404 ? "Fichier introuvable ou accès refusé" : "Téléchargement impossible (" + resp.status + ")");
+      href = URL.createObjectURL(await resp.blob()); revoke = true;
+    }
+    if (!href) return toast("Contenu de la pièce jointe indisponible");
+    var a = document.createElement("a"); a.href = href; a.download = attach.name || "piece-jointe";
+    document.body.appendChild(a); a.click(); a.remove();
+    if (revoke) setTimeout(function(){ URL.revokeObjectURL(href); }, 5000);
+  } catch (e) { toast(e.message || "Impossible de télécharger le fichier"); }
 }
-
 function downloadAttachByMsgId(id){
   var m = state.messages.find(function(x){ return x.id === id; });
   if (m && m.attach) downloadAttach(m.attach);
