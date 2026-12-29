@@ -511,6 +511,7 @@ function login(body, ip) {
   }
   const matched = ok[0];
   attempts.delete(k1);
+  attempts.delete(k2);
   if (matched.cred.scheme !== 'scrypt') matched.cred = hashPw(pw);   // montée en gamme du hachage
   const token = newSession(matched);
   persist();
