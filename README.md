@@ -64,6 +64,12 @@ Un seul service qui fait deux choses : il **héberge l'application** (dossier `p
 - Une sauvegarde contient les comptes, messages, notes, absences, parents, enseignants, annonces. Les **codes** des utilisateurs sont conservés tels quels lors d'une restauration. Les **PDF de bulletins** sont stockés à part (table `pp_files`) et ne sont pas inclus ; ils restent disponibles tant qu'une sauvegarde les référence (14 jours minimum après remplacement).
 - Pensez aussi à télécharger une sauvegarde de temps en temps sur votre téléphone : la base Neon gratuite est la seule copie côté serveur.
 
+### Suivi administratif des conversations
+
+- L'administration peut classer chaque conversation individuelle comme **À traiter**, **En cours** ou **Clôturée**, et lui attribuer une priorité normale ou urgente.
+- La boîte de réception permet de filtrer les dossiers selon leur état ; l'historique des messages et les accusés de lecture restent conservés.
+- Les états de suivi sont stockés dans la partie administrative synchronisée du serveur et ne sont pas transmis aux comptes parents, enseignants ou surveillants.
+
 ### Sécurité des messages parent–administration
 
 - Un parent authentifié peut initier une conversation uniquement avec « Administration » ; l'identité et le rattachement au compte parent sont imposés et vérifiés côté serveur.
