@@ -442,6 +442,20 @@ async function mergeShared(key, postedArr, ctx, base, allowDelete, rev) {
   return changed;
 }
 
+function visibleAnnouncementFor(ctx, announcement) {
+  if (ctx.role !== 'parent') return true;
+  const target = String(announcement && announcement.target || '').trim();
+  if (!target || norm(target) === 'tous') return true;
+  const p = ctx.me;
+  if (!p) return false;
+  const classes = (p.children || []).map(c => c && typeof c === 'object' ? (c.className || c.classe || c.class || '') : '')
+    .concat(p.className || []);
+  return classes.some(c => c && norm(c) === norm(target));
+}
+function announcementVisibleToAccount(acc, announcement) {
+  return acc.role !== 'parent' || visibleAnnouncementFor(ctxFor(acc), announcement);
+}
+
 /* ---------- vue filtrée d'un état pour chaque rôle ---------- */
 const noPw = o => { const c = Object.assign({}, o); delete c.password; return c; };
 const teacherPub = t => ({ id: t.id, name: t.name, subjects: t.subjects || [], classes: t.classes || [], active: t.active !== false, isPrincipal: t.isPrincipal, principalClass: t.principalClass });
@@ -456,7 +470,8 @@ function viewFor(ctx) {
     SHARED.forEach(k => { out[k] = A(k); });
     return out;
   }
-  ['classes', 'subjects', 'sequences', 'events', 'annonces'].forEach(k => { out[k] = A(k); });
+  ['classes', 'subjects', 'sequences', 'events'].forEach(k => { out[k] = A(k); });
+  out.annonces = A('annonces').filter(a => visibleAnnouncementFor(ctx, a));
   out.classPrincipals = isObj(st.classPrincipals) ? st.classPrincipals : {};
   if (isObj(st.school) && Object.keys(st.school).length) out.school = st.school;   // nom, année et téléphone de l'établissement (public)
   const msgs = A('messages').filter(m => visibleMsg(m, ctx));
@@ -717,7 +732,7 @@ async function notifyFresh(fresh) {
   for (const a of accs) {
     const msgs = (fresh.messages || []).filter(m => addressed(a, m));
     if (msgs.length) await pushToAccount(a, { title: 'Nouveau message', body: msgs.length === 1 ? 'De ' + (msgs[0].from || 'l’établissement') : msgs.length + ' nouveaux messages', tag: 'pp-msg', page: 'messages' });
-    const anAll = (fresh.annonces || []).filter(x => !(x.byAcc && x.byAcc === a.id));
+    const anAll = (fresh.annonces || []).filter(x => !(x.byAcc && String(x.byAcc) === String(a.id)) && announcementVisibleToAccount(a, x));
     if (a.role !== 'admin' && anAll.length) { const an = anAll; await pushToAccount(a, { title: 'Nouvelle annonce', body: an.length === 1 ? String(an[0].title || 'Annonce de l’établissement').slice(0, 90) : an.length + ' nouvelles annonces', tag: 'pp-annonce', page: 'annonces' }); }
     if (a.role === 'admin' && (fresh.profileNew || []).length) await pushToAccount(a, { title: 'Demande de profil', body: (fresh.profileNew[0].parentName || 'Un parent') + ' demande une modification', tag: 'pp-profil', page: 'parents' });
     if (a.role === 'parent') for (const r of (fresh.profileDecided || [])) if (String(r.parentId) === String(a.refId)) await pushToAccount(a, { title: 'Demande de profil', body: r.status === 'approved' ? 'Votre demande a été acceptée.' : 'Votre demande a été refusée.', tag: 'pp-profil', page: 'profil' });
