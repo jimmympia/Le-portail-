@@ -1217,12 +1217,23 @@ function serveStatic(req, res, url) {
   const forbidden = !HAS_PUBLIC && (path.dirname(file) !== __dirname || !ROOT_ALLOWED.has(path.basename(file)));
   const relative = path.relative(PUBLIC_DIR, file);
   const outsidePublicDir = relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative);
-  if (forbidden || outsidePublicDir || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+  if (forbidden || outsidePublicDir || !fs.existsSync(file)) {
     const idx = path.join(PUBLIC_DIR, 'index.html');
     if (req.method === 'GET' && !path.extname(rel) && fs.existsSync(idx)) return sendFile(res, idx);
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Introuvable');
   }
-  sendFile(res, file);
+  let resolvedFile;
+  try {
+    const realPublicDir = fs.realpathSync(PUBLIC_DIR);
+    resolvedFile = fs.realpathSync(file);
+    const realRelative = path.relative(realPublicDir, resolvedFile);
+    if (realRelative === '..' || realRelative.startsWith('..' + path.sep) || path.isAbsolute(realRelative) || !fs.statSync(resolvedFile).isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Introuvable');
+    }
+  } catch {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Introuvable');
+  }
+  sendFile(res, resolvedFile);
 }
 function sendFile(res, file) {
   const ext = path.extname(file).toLowerCase(), base = path.basename(file);
