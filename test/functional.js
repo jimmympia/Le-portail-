@@ -44,38 +44,59 @@ async function request(path, method, body, token) {
     const otherParentSetup = await request('/api/auth/setup', 'POST', { username: 'Autre Parent', pin: '8462' });
     const otherParent = otherParentSetup.token;
 
-    // Vérifie le proxy GESCO de bout en bout côté Portail sans appeler un serveur externe.
+    // Vérifie les trois ressources GESCO accessibles au parent via une assertion courte.
     process.env.GESCO_API_URL = 'https://gesco.test';
     process.env.PORTAL_GESCO_SHARED_SECRET = 'test-secret-for-portal-gesco-integration-32-bytes-minimum';
     const originalFetch = global.fetch;
-    let upstreamCalls = 0;
+    const upstreamCalls = [];
+    const resources = {
+      'teacher-contacts': {
+        scope: 'teacher-contacts:class:read',
+        response: { className: '6e A', teachers: [{ name: 'Enseignant Test', subject: 'Mathématiques', phone: '699000001', email: 'enseignant@example.test' }] }
+      },
+      'financial-account': {
+        scope: 'finance:student-account:read',
+        response: { student: { id: 9001, name: 'Élève Test' }, charges: [], payments: [], totals: { charged: 0, paid: 0, balance: 0 } }
+      },
+      'timetable': {
+        scope: 'timetable:student:read',
+        response: { className: '6e A', entries: [{ day: 'Lundi', startTime: '08:00', endTime: '09:00', subject: 'Mathématiques' }] }
+      }
+    };
     global.fetch = async (url, options) => {
       if (String(url).startsWith(base)) return originalFetch(url, options);
-      upstreamCalls++;
-      assert.equal(new URL(url).pathname, '/api/integrations/portal/students/9001/teacher-contacts');
-      assert.equal(new URL(url).searchParams.get('schoolYearId'), '2026');
+      const parsed = new URL(url);
+      const resource = Object.keys(resources).find(key => parsed.pathname.endsWith('/' + key));
+      assert.ok(resource, 'la route GESCO doit correspondre à une ressource autorisée');
+      assert.equal(parsed.pathname, '/api/integrations/portal/students/9001/' + resource);
+      assert.equal(parsed.searchParams.get('schoolYearId'), '2026');
       const token = String(options.headers.Authorization || '').replace(/^Bearer /, '');
       const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
       assert.equal(claims.iss, 'le-portail');
       assert.equal(claims.aud, 'gesco');
       assert.equal(claims.sub, '101');
       assert.equal(claims.student_id, 9001);
-      assert.equal(claims.scope, 'teacher-contacts:class:read');
+      assert.equal(claims.scope, resources[resource].scope);
       assert.ok(claims.exp - claims.iat <= 90);
-      return new Response(JSON.stringify({
-        className: '6e A',
-        teachers: [{ name: 'Enseignant Test', subject: 'Mathématiques', phone: '699000001', email: 'enseignant@example.test' }]
-      }), { status: 200, headers: { 'content-type': 'application/json' } });
+      upstreamCalls.push(resource);
+      return new Response(JSON.stringify(resources[resource].response), {
+        status: 200, headers: { 'content-type': 'application/json' }
+      });
     };
     try {
       const contacts = await request('/api/integrations/gesco/children/9001/teacher-contacts', 'GET', undefined, parent);
       assert.equal(contacts.teacherContacts.className, '6e A');
       assert.equal(contacts.teacherContacts.teachers[0].name, 'Enseignant Test');
+      const finance = await request('/api/integrations/gesco/children/9001/financial-account', 'GET', undefined, parent);
+      assert.equal(finance.financialAccount.student.id, 9001);
+      assert.equal(finance.financialAccount.totals.balance, 0);
+      const timetable = await request('/api/integrations/gesco/children/9001/timetable', 'GET', undefined, parent);
+      assert.equal(timetable.timetable.entries[0].subject, 'Mathématiques');
       const denied = await fetch(base + '/api/integrations/gesco/children/9002/teacher-contacts', {
         headers: { authorization: 'Bearer ' + parent }
       });
       assert.equal(denied.status, 403, 'un parent ne peut pas consulter les données GESCO d’un autre enfant');
-      assert.equal(upstreamCalls, 1, 'GESCO n’est pas appelé lorsque le lien parent-enfant échoue');
+      assert.equal(upstreamCalls.length, 3, 'GESCO est appelé uniquement pour les trois ressources autorisées');
     } finally {
       global.fetch = originalFetch;
       delete process.env.GESCO_API_URL;
