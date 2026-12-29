@@ -480,9 +480,10 @@ function viewFor(ctx) {
   } else if (role === 'supervisor') {
     const caps = ctx.caps || STAFF_ROLES.surveillant;
     out.supervisor = ctx.me ? Object.assign(noPw(ctx.me), { staffRole: ctx.acc.staffRole, label: ctx.label }) : {};
-    out.teachers = A('teachers').map(teacherPub);
-    out.parents = A('parents').map(noPw);
-    out.students = A('students');
+    // Le comptable ne reçoit aucune donnée nominative de la vie scolaire.
+    out.teachers = caps.vie ? A('teachers').map(teacherPub) : [];
+    out.parents = caps.vie ? A('parents').map(noPw) : [];
+    out.students = caps.vie ? A('students') : [];
     out.absences = caps.vie ? A('absences') : [];
     out.grades = caps.notes ? A('grades') : [];
     out.bulletins = caps.bulletins ? A('bulletins').filter(b => b.kind === 'class') : [];
