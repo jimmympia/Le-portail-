@@ -374,6 +374,17 @@ async function request(path, method, body, token) {
     const newPinLogin = await request('/api/auth/login', 'POST', { username: 'Parent Test', password: '7392' });
     assert.ok(newPinLogin.token, 'le nouveau code permet une nouvelle connexion');
 
+    // Le comptable ne doit pas recevoir les listes nominatives de la vie scolaire.
+    await request('/api/sync', 'POST', {
+      baseRevision: _db().revision,
+      state: { staff: [{ id: 77, name: 'Comptable Test', role: 'comptable', phone: '699000077' }] }
+    }, admin);
+    const comptableSetup = await request('/api/auth/setup', 'POST', { username: 'Comptable Test', pin: '9573' });
+    const comptableSync = await request('/api/sync', 'POST', { baseRevision: _db().revision, state: {} }, comptableSetup.token);
+    assert.deepEqual(comptableSync.state.parents, [], 'le comptable ne reçoit pas la liste des parents');
+    assert.deepEqual(comptableSync.state.students, [], 'le comptable ne reçoit pas la liste des élèves');
+    assert.deepEqual(comptableSync.state.teachers, [], 'le comptable ne reçoit pas la liste des enseignants');
+
     process.stdout.write('Tests fonctionnels réussis : authentification, envoi parent, pièces jointes privées, limitation des envois, journal d’audit, immutabilité et non-suppression des messages.\n');
   } finally {
     await new Promise(resolve => server.close(resolve));
