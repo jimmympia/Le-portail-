@@ -53,11 +53,17 @@ async function request(path, method, body, token) {
     const parentSync = await request('/api/sync', 'POST', { baseRevision: 1, state: { messages: [sent] } }, parent);
     assert.equal(parentSync.state.messages.length, 1, 'le parent retrouve son message');
     assert.equal(parentSync.state.messageAudit, undefined, 'le journal reste invisible au parent');
+    const parentTamper = Object.assign({}, sent, { body: 'Modification parent', subject: 'Objet modifié', read: true });
+    const parentRead = await request('/api/sync', 'POST', { baseRevision: parentSync.revision, state: { messages: [parentTamper] } }, parent);
+    assert.equal(parentRead.state.messages[0].body, 'Message original', 'le parent ne peut pas modifier le contenu');
+    assert.equal(parentRead.state.messages[0].subject, 'Demande de renseignement', 'le parent ne peut pas modifier l’objet');
+    assert.equal(parentRead.state.messages[0].read, true, 'le parent peut marquer le message comme lu');
 
     const adminPull = await request('/api/sync', 'POST', { baseRevision: 1, state: { messages: [sent] } }, admin);
     assert.equal(adminPull.state.messages.length, 1, 'l’administration reçoit le message');
     assert.ok(Array.isArray(adminPull.state.messageAudit), 'le journal est visible à l’administration');
     assert.ok(adminPull.state.messageAudit.some(x => x.event === 'message_created'), 'la création est journalisée');
+    assert.ok(adminPull.state.messageAudit.some(x => x.event === 'message_read'), 'la lecture est journalisée');
 
     const tampered = Object.assign({}, sent, { body: 'Message falsifié', subject: 'Objet falsifié', from: 'Usurpateur' });
     const protectedSync = await request('/api/sync', 'POST', {
