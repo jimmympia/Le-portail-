@@ -20,3 +20,5 @@ jobs:
         run: node --check server.js
       - name: Vérifier les scripts JavaScript de l’interface
         run: node scripts/check-inline-scripts.cjs
+      - name: Exécuter les tests API et rôles
+        run: npm test
