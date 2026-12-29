@@ -196,23 +196,26 @@ const inClasses = (ctx, c) => ctx.classes.includes(norm(c));
 function visibleMsg(m, ctx) {
   if (ctx.role === 'admin') return true;
   const me = ctx.me;
+  const legacy = !m.senderRole && !m.recipientRole;
   if (ctx.role === 'teacher') {
     if (!me) return false;
-    return m.to === me.name || m.from === me.name ||
-      (m.recipientRole === 'teacher' && idIs(m.recipientId, 'teacher', me.id)) ||
-      (m.senderRole === 'teacher' && idIs(m.senderId, 'teacher', me.id));
+    return (m.recipientRole === 'teacher' && idIs(m.recipientId, 'teacher', me.id)) ||
+      (m.senderRole === 'teacher' && idIs(m.senderId, 'teacher', me.id)) ||
+      (legacy && (m.to === me.name || m.from === me.name));
   }
   if (ctx.role === 'supervisor') {
-    const lab = ctx.label;
-    return (m.recipientRole === 'supervisor' && (m.recipientId == null || idIs(m.recipientId, 'supervisor', ctx.ref))) || (m.senderRole === 'supervisor' && idIs(m.senderId, 'supervisor', ctx.ref)) || m.to === lab || m.from === lab || (me && (m.to === me.name || m.from === me.name)) || m.group === 'ALL';
+    return (m.recipientRole === 'supervisor' && (m.recipientId == null || idIs(m.recipientId, 'supervisor', ctx.ref))) ||
+      (m.senderRole === 'supervisor' && idIs(m.senderId, 'supervisor', ctx.ref)) ||
+      (legacy && (m.to === ctx.label || m.from === ctx.label || (me && (m.to === me.name || m.from === me.name)))) ||
+      m.group === 'ALL';
   }
   if (ctx.role === 'parent') {
     if (!me) return false;
-    if (m.parentId != null && String(m.parentId) === String(me.id)) return true;
-    if (m.to === me.name || m.from === me.name) return true;
+    if (m.senderRole === 'parent' && idIs(m.senderId, 'parent', me.id)) return true;
+    if (m.recipientRole === 'parent' && idIs(m.recipientId, 'parent', me.id)) return true;
+    if (legacy && (String(m.parentId) === String(me.id) || m.to === me.name || m.from === me.name)) return true;
     if (m.group === 'ALL') return true;
     if (m.group && inClasses(ctx, m.group)) return true;
-    if (m.groupId && m.recipientRole === 'parent' && String(m.recipientId) === String(me.id)) return true;
     return false;
   }
   return false;
