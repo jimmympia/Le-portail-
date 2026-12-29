@@ -147,6 +147,17 @@ function ensureAdmin() {
 
 /* ---------- sessions et limitation de débit ---------- */
 const attempts = new Map();
+const parentMessageAttempts = new Map();
+function allowParentMessage(acc) {
+  const now = Date.now(), key = String(acc.id), windowMs = 10 * 60 * 1000, max = 5;
+  const recent = (parentMessageAttempts.get(key) || []).filter(t => now - t < windowMs);
+  if (recent.length >= max) { parentMessageAttempts.set(key, recent); return false; }
+  recent.push(now); parentMessageAttempts.set(key, recent);
+  if (parentMessageAttempts.size > 5000) {
+    for (const [id, times] of parentMessageAttempts) if (!times.some(t => now - t < windowMs)) parentMessageAttempts.delete(id);
+  }
+  return true;
+}
 function tooMany(key, max = 8, win = 10 * 60 * 1000) { const a = attempts.get(key); return !!(a && a.n >= max && Date.now() - a.t < win); }
 function noteFail(key, win = 10 * 60 * 1000) { const a = attempts.get(key); if (!a || Date.now() - a.t > win) attempts.set(key, { n: 1, t: Date.now() }); else a.n++; }
 function newSession(acc) {
@@ -255,6 +266,20 @@ function authorize(key, old, raw, ctx) {
   switch (key) {
     case 'messages': {
       if (old) { if (!visibleMsg(old, ctx)) return null; return mergeRecord(key, old, pick(raw, MUT_MSG)); }
+      if (role === 'parent') {
+        if (!ctx.me || raw.senderRole !== 'parent' || !idIs(raw.senderId, 'parent', ref) ||
+            String(raw.parentId) !== String(ref) || raw.from !== ctx.me.name ||
+            raw.to !== 'Administration' || raw.recipientRole !== 'admin' || raw.recipientId != null ||
+            raw.group || raw.groupId || typeof raw.body !== 'string' ||
+            !raw.body.trim() || raw.body.length > 5000 ||
+            typeof raw.subject !== 'string' || !raw.subject.trim() || raw.subject.length > 120 ||
+            !allowParentMessage(ctx.acc)) return null;
+        raw = Object.assign({}, raw, {
+          from: ctx.me.name, to: 'Administration', parentId: ref,
+          senderRole: 'parent', senderId: 'parent:' + ref,
+          recipientRole: 'admin', recipientId: null, group: null, groupId: null
+        });
+      }
       if (role === 'supervisor') raw = Object.assign({}, raw, { senderRole: 'supervisor', senderId: 'supervisor:' + ref, from: ctx.label });     // identité imposée par le serveur
       if (raw.senderRole && (raw.senderRole !== role || !idIs(raw.senderId, role, ref))) return null;
       if (role === 'parent' && (raw.group || raw.groupId)) return null;
