@@ -1131,7 +1131,7 @@ async function route(req, res, url, body, ip) {
     try {
       upstream = await fetch(endpoint, {
         method: 'GET',
-        headers: { Authorization: 'Bearer ' + assertion, Accept: 'application/json' },
+        headers: { Authorization: 'Bearer ' + assertion, 'Accept': 'application/json' },
         signal: AbortSignal.timeout(7000)
       });
     } catch {
