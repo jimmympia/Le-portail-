@@ -402,6 +402,23 @@ async function request(path, method, body, token) {
       assert.ok(setup.token, 'le compte ' + profile.username + ' peut être activé');
       const snapshot = await request('/api/sync', 'POST', { baseRevision: _db().revision, state: {} }, setup.token);
       assert.equal(snapshot.state.supervisor.staffRole, profile.role, 'le rôle ' + profile.role + ' est conservé');
+      const gradeBefore = _db().state.grades.find(item => item.id === 'role-grade');
+      const absenceBefore = _db().state.absences.find(item => item.id === 'role-absence');
+      const bulletinBefore = _db().state.bulletins.find(item => item.id === 'role-bulletin');
+      await request('/api/sync', 'POST', { baseRevision: _db().revision, state: {
+        grades: [{ id: 'role-grade', className: '6e', score: 20 }],
+        absences: [{ id: 'role-absence', className: '6e', status: 'justified' }],
+        bulletins: [{ id: 'role-bulletin', kind: 'class', className: '6e', sequence: 1, name: 'Nom falsifié', available: true }]
+      } }, setup.token);
+      assert.equal(_db().state.grades.find(item => item.id === 'role-grade').score, gradeBefore.score, 'les profils de direction ne modifient pas les notes');
+      assert.ok(_db().state.grades.some(item => item.id === 'role-grade'), 'les profils de direction ne suppriment pas les notes');
+      if (profile.role === 'surveillant') assert.equal(_db().state.absences.find(item => item.id === 'role-absence').status, 'justified', 'le surveillant général suit les absences');
+      else assert.equal(_db().state.absences.find(item => item.id === 'role-absence').status, absenceBefore.status, 'les autres profils ne modifient pas les absences');
+      if (profile.role === 'vice' || profile.role === 'prefet') {
+        const updatedBulletin = _db().state.bulletins.find(item => item.id === 'role-bulletin');
+        assert.equal(updatedBulletin.available, true, 'vice-principal et préfet peuvent rendre le bulletin disponible');
+        assert.equal(updatedBulletin.name, bulletinBefore.name, 'les métadonnées du bulletin restent protégées');
+      } else assert.equal(_db().state.bulletins.find(item => item.id === 'role-bulletin').available, bulletinBefore.available, 'ce profil ne modifie pas les bulletins');
       if (profile.role === 'comptable') {
         assert.deepEqual(snapshot.state.parents, [], 'le comptable ne reçoit pas la liste des parents');
         assert.deepEqual(snapshot.state.students, [], 'le comptable ne reçoit pas la liste des élèves');
