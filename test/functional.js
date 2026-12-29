@@ -52,7 +52,7 @@ async function request(path, method, body, token) {
     global.fetch = async (url, options) => {
       if (String(url).startsWith(base)) return originalFetch(url, options);
       upstreamCalls++;
-      assert.equal(new URL(url).pathname, '/api/integrations/gesco/students/9001/teacher-contacts');
+      assert.equal(new URL(url).pathname, '/api/integrations/portal/students/9001/teacher-contacts');
       assert.equal(new URL(url).searchParams.get('schoolYearId'), '2026');
       const token = String(options.headers.Authorization || '').replace(/^Bearer /, '');
       const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
