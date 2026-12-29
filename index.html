@@ -3840,9 +3840,14 @@ function collectChildren(){
     if (n) {
       var child = { name: n, className: c };
       if (gescoStudentId && gescoIds[i].dataset.verified === "true") {
-        child.gescoStudentId = gescoStudentId;
         var yearField = document.querySelectorAll(".child-gesco-year-id")[i];
-        if (yearField && yearField.value) child.gescoSchoolYearId = yearField.value;
+        var yearId = yearField && /^\d+$/.test(yearField.value.trim()) ? Number(yearField.value.trim()) : NaN;
+        if (Number.isSafeInteger(yearId) && yearId > 0) {
+          child.gescoStudentId = gescoStudentId;
+          child.gescoSchoolYearId = yearId;
+        } else {
+          toast("Année scolaire GESCO invalide : recherchez de nouveau l’élève.");
+        }
       } else if (gescoIds[i] && gescoIds[i].dataset.legacyId) child.legacyGescoStudentId = gescoIds[i].dataset.legacyId;
       kids.push(child);
     }
