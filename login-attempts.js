@@ -37,7 +37,6 @@ function createAttemptStore(options = {}) {
       entries.set(key, { count: 1, at: now, windowMs });
     } else {
       current.count++;
-      current.at = current.at;
       current.windowMs = windowMs;
     }
   }
