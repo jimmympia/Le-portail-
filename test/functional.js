@@ -377,12 +377,19 @@ async function request(path, method, body, token) {
     // Vérification des droits propres à chaque fonction de direction.
     await request('/api/sync', 'POST', {
       baseRevision: _db().revision,
-      state: { staff: [
-        { id: 77, name: 'Comptable Test', role: 'comptable', phone: '699000077' },
-        { id: 78, name: 'Vice Test', role: 'vice', phone: '699000078' },
-        { id: 79, name: 'Prefet Test', role: 'prefet', phone: '699000079' },
-        { id: 80, name: 'Surveillant Test', role: 'surveillant', phone: '699000080' }
-      ] }
+      state: {
+        staff: [
+          { id: 77, name: 'Comptable Test', role: 'comptable', phone: '699000077' },
+          { id: 78, name: 'Vice Test', role: 'vice', phone: '699000078' },
+          { id: 79, name: 'Prefet Test', role: 'prefet', phone: '699000079' },
+          { id: 80, name: 'Surveillant Test', role: 'surveillant', phone: '699000080' }
+        ],
+        teachers: [{ id: 88, name: 'Enseignant Test', subjects: ['Mathématiques'], classes: ['6e'] }],
+        students: [{ id: 900, name: 'Élève Test', className: '6e' }],
+        grades: [{ id: 'role-grade', student: 'Élève Test', className: '6e', subject: 'Mathématiques', score: 12 }],
+        absences: [{ id: 'role-absence', student: 'Élève Test', className: '6e', date: '2026-12-01' }],
+        bulletins: [{ id: 'role-bulletin', kind: 'class', className: '6e', sequence: 1 }]
+      }
     }, admin);
     const staffProfiles = [
       { username: 'Comptable Test', role: 'comptable' },
@@ -405,7 +412,9 @@ async function request(path, method, body, token) {
       } else {
         assert.ok(snapshot.state.teachers.length > 0, 'le profil ' + profile.role + ' consulte les enseignants');
         assert.ok(snapshot.state.students.length > 0, 'le profil ' + profile.role + ' consulte les élèves');
-        assert.ok(snapshot.state.grades.length >= 0, 'le profil ' + profile.role + ' reçoit la collection de notes');
+        assert.equal(snapshot.state.grades.length, 1, 'le profil ' + profile.role + ' consulte les notes');
+        assert.equal(snapshot.state.absences.length, 1, 'le profil ' + profile.role + ' consulte les absences');
+        if (profile.role === 'vice' || profile.role === 'prefet') assert.equal(snapshot.state.bulletins.length, 1, 'le profil ' + profile.role + ' consulte les bulletins de classe');
         if (profile.role === 'surveillant') {
           assert.deepEqual(snapshot.state.bulletins, [], 'le surveillant général ne reçoit pas les bulletins');
         }
