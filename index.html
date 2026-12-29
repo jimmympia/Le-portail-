@@ -3680,7 +3680,17 @@ async function portalCheckGescoLink(parentId, childIndex, button){
     var current=check.currentActiveEnrollment;
     var details=current?"Année/classe actuelle : "+String(current.schoolYear||current.schoolYearId||"—")+" · "+String(current.className||"—"):"Aucune inscription active actuelle retournée.";
     var message=(ok?"✓ Lien vérifié":"⚠ Écart détecté")+". "+details+" Vérification seulement : le rattachement enregistré n’a pas été modifié.";
-    if(box){box.className="gesco-link-check "+(ok?"gesco41-ok":"gesco41-bad");box.textContent=message}
+    if(box){
+      box.className="gesco-link-check "+(ok?"gesco41-ok":"gesco41-bad");
+      box.textContent=message;
+      if(!ok){
+        var repair=document.createElement("button");
+        repair.type="button";repair.className="btn primary";repair.style.marginTop="8px";
+        repair.textContent="Examiner / corriger le rattachement";
+        repair.addEventListener("click",function(){editParent(Number(parentId))});
+        box.appendChild(document.createElement("br"));box.appendChild(repair);
+      }
+    }
     toast(ok?"Lien GESCO vérifié":"Écart GESCO à examiner");
   }catch(e){
     if(box){box.className="gesco-link-check gesco41-bad";box.textContent="Erreur de vérification : "+String(e&&e.message||e)+" Aucun rattachement modifié."}
