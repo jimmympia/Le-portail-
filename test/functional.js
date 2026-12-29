@@ -33,7 +33,7 @@ async function request(path, method, body, token) {
     await request('/api/sync', 'POST', {
       baseRevision: 0,
       state: {
-        parents: [{ id: 101, name: 'Parent Test', phone: '699000101', children: [{ name: 'Élève Test', className: '6e' }] }],
+        parents: [{ id: 101, name: 'Parent Test', phone: '699000101', children: [{ name: 'Élève Test', className: '6e' }] }, { id: 102, name: 'Autre Parent', phone: '699000102', children: [{ name: 'Autre Élève', className: '5e' }] }],
         messages: [], bulletinRequests: [], bulletins: [], bulletinHistory: [],
         grades: [], absences: [], annonces: [], profileRequests: []
       }
@@ -41,6 +41,8 @@ async function request(path, method, body, token) {
 
     const parentSetup = await request('/api/auth/setup', 'POST', { username: 'Parent Test', pin: '7391' });
     const parent = parentSetup.token;
+    const otherParentSetup = await request('/api/auth/setup', 'POST', { username: 'Autre Parent', pin: '8462' });
+    const otherParent = otherParentSetup.token;
 
     const sent = {
       id: 'functional-message-1', parentId: 101,
@@ -59,11 +61,38 @@ async function request(path, method, body, token) {
     assert.equal(parentRead.state.messages[0].subject, 'Demande de renseignement', 'le parent ne peut pas modifier l’objet');
     assert.equal(parentRead.state.messages[0].read, true, 'le parent peut marquer le message comme lu');
 
+    const pdfData = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\nAttachment test').toString('base64');
+    const uploaded = await request('/api/attachments', 'POST', { name: 'justificatif.pdf', data: pdfData }, parent);
+    assert.ok(uploaded.id, 'la pièce jointe reçoit un identifiant serveur');
+    const attachedMessage = Object.assign({}, sent, {
+      id: 'functional-message-attachment', subject: 'Document joint', body: 'Veuillez consulter le document.',
+      attach: { fileId: uploaded.id, name: uploaded.name, size: uploaded.size, type: uploaded.mime }
+    });
+    const directSend = await request('/api/messages', 'POST', { message: attachedMessage }, parent);
+    assert.equal(directSend.message.attach.fileId, uploaded.id, 'la pièce jointe serveur est associée au message');
+    const ownFile = await fetch(base + '/api/attachments/' + uploaded.id, { headers: { authorization: 'Bearer ' + parent } });
+    assert.equal(ownFile.status, 200, 'le parent expéditeur peut récupérer sa pièce jointe');
+    const otherFile = await fetch(base + '/api/attachments/' + uploaded.id, { headers: { authorization: 'Bearer ' + otherParent } });
+    assert.equal(otherFile.status, 404, 'un autre parent ne peut pas récupérer la pièce jointe');
+    const adminFile = await fetch(base + '/api/attachments/' + uploaded.id, { headers: { authorization: 'Bearer ' + admin } });
+    assert.equal(adminFile.status, 200, 'l’administration peut récupérer la pièce jointe');
+
+    for (let n = 0; n < 3; n++) {
+      const message = Object.assign({}, sent, { id: 'rate-limit-' + n, subject: 'Message ' + n, body: 'Message de test ' + n });
+      await request('/api/messages', 'POST', { message }, parent);
+    }
+    const blocked = await fetch(base + '/api/messages', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + parent },
+      body: JSON.stringify({ message: Object.assign({}, sent, { id: 'rate-limit-blocked', subject: 'Sixième message', body: 'Doit être refusé' }) })
+    });
+    assert.equal(blocked.status, 429, 'le sixième message dans la fenêtre est bloqué');
+
     const adminPull = await request('/api/sync', 'POST', { baseRevision: 1, state: { messages: [sent] } }, admin);
     assert.equal(adminPull.state.messages.length, 1, 'l’administration reçoit le message');
     assert.ok(Array.isArray(adminPull.state.messageAudit), 'le journal est visible à l’administration');
     assert.ok(adminPull.state.messageAudit.some(x => x.event === 'message_created'), 'la création est journalisée');
     assert.ok(adminPull.state.messageAudit.some(x => x.event === 'message_read'), 'la lecture est journalisée');
+    assert.ok(adminPull.state.messageAudit.some(x => x.messageId === 'functional-message-attachment' && x.event === 'message_created'), 'un envoi direct est journalisé');
 
     const tampered = Object.assign({}, sent, { body: 'Message falsifié', subject: 'Objet falsifié', from: 'Usurpateur' });
     const protectedSync = await request('/api/sync', 'POST', {
@@ -82,7 +111,7 @@ async function request(path, method, body, token) {
 
     const finalParent = await request('/api/sync', 'POST', { baseRevision: deleteSync.revision, state: { messages: [sent] } }, parent);
     assert.equal(finalParent.state.messages[0].body, 'Message original', 'le parent retrouve le message intact');
-    process.stdout.write('Tests fonctionnels réussis : authentification, envoi parent, confidentialité du journal, immutabilité et non-suppression des messages.\n');
+    process.stdout.write('Tests fonctionnels réussis : authentification, envoi parent, pièces jointes privées, limitation des envois, journal d’audit, immutabilité et non-suppression des messages.\n');
   } finally {
     await new Promise(resolve => server.close(resolve));
     process.exit(0);
