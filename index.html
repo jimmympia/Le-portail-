@@ -3644,19 +3644,50 @@ function parentCard(p){
   var kids = (p.children && p.children.length)
     ? p.children
     : (p.student ? [{ name: p.student, className: p.className }] : []);
-  var kidsHtml = kids.map(function(c){
-    return '<span class="badge" style="margin:2px">' + esc(c.name) + ' · ' + esc(c.className) + '</span>';
-  }).join(" ") || '<span class="muted">Aucun élève</span>';
-  var classes = kids.map(function(c){ return c.className; }).filter(function(v,i,a){ return a.indexOf(v)===i; });
+  var kidsHtml = kids.map(function(c,i){
+    var linked = Number.isSafeInteger(c.gescoStudentId) && c.gescoStudentId > 0 && Number.isSafeInteger(c.gescoSchoolYearId) && c.gescoSchoolYearId > 0;
+    return '<div style="margin:8px 0;padding:10px;border:1px solid var(--border);border-radius:10px">'
+      + '<span class="badge">' + esc(c.name) + ' · ' + esc(c.className) + '</span>'
+      + (linked ? '<p class="muted" style="margin:7px 0">Lien GESCO : élève #' + c.gescoStudentId + ' · année #' + c.gescoSchoolYearId + '</p>'
+        + '<button class="btn secondary" type="button" onclick="portalCheckGescoLink(' + Number(p.id) + ',' + i + ',this)">Vérifier le lien GESCO</button>'
+        + '<div class="gesco-link-check muted" aria-live="polite" style="margin-top:8px"></div>'
+        : '<p class="muted" style="margin:7px 0">Aucun lien GESCO vérifié</p>')
+      + '</div>';
+  }).join("") || '<span class="muted">Aucun élève</span>';
   return `<div class="item" data-parent="${p.id}">
     <div class="item-head"><b>${esc(p.name)}</b><span class="badge">${kids.length} élève${kids.length>1?"s":""}</span></div>
-    <p>${kidsHtml}</p>
+    <div>${kidsHtml}</div>
     <p class="muted">Téléphone : ${esc(p.phone)}</p>
     <button class="btn primary" onclick="messageParent(${p.id})">✉ Écrire</button>
     <button class="btn secondary" onclick="editParent(${p.id})">Modifier</button>
     <button class="btn danger" onclick="deleteParent(${p.id})">Supprimer</button>
   </div>`;
 }
+
+async function portalCheckGescoLink(parentId, childIndex, button){
+  if(typeof requireSession==="function"&&!requireSession())return;
+  if(typeof isAdmin==="function"&&!isAdmin())return toast("Vérification réservée à l’administration");
+  var p=(state.parents||[]).find(function(x){return String(x.id)===String(parentId)});
+  var c=p&&Array.isArray(p.children)&&p.children[childIndex];
+  if(!c||!Number.isSafeInteger(c.gescoStudentId)||c.gescoStudentId<=0||!Number.isSafeInteger(c.gescoSchoolYearId)||c.gescoSchoolYearId<=0)return toast("Lien GESCO incomplet ou non vérifié");
+  var box=button&&button.parentElement&&button.parentElement.querySelector(".gesco-link-check");
+  if(button){button.disabled=true;button.textContent="Vérification…"}
+  if(box)box.textContent="Contrôle en lecture seule auprès de GESCO…";
+  try{
+    var result=await apiRequest("/api/admin/gesco-links/check",{method:"POST",body:JSON.stringify({parentId:String(parentId),childIndex:childIndex})});
+    var check=result&&result.check||{};
+    var ok=result.status==="verified";
+    var current=check.currentActiveEnrollment;
+    var details=current?"Année/classe actuelle : "+String(current.schoolYear||current.schoolYearId||"—")+" · "+String(current.className||"—"):"Aucune inscription active actuelle retournée.";
+    var message=(ok?"✓ Lien vérifié":"⚠ Écart détecté")+". "+details+" Vérification seulement : le rattachement enregistré n’a pas été modifié.";
+    if(box){box.className="gesco-link-check "+(ok?"gesco41-ok":"gesco41-bad");box.textContent=message}
+    toast(ok?"Lien GESCO vérifié":"Écart GESCO à examiner");
+  }catch(e){
+    if(box){box.className="gesco-link-check gesco41-bad";box.textContent="Erreur de vérification : "+String(e&&e.message||e)+" Aucun rattachement modifié."}
+    toast("Vérification GESCO impossible");
+  }finally{if(button){button.disabled=false;button.textContent="Vérifier le lien GESCO"}}
+}
+window.portalCheckGescoLink=portalCheckGescoLink;
 
 function filterParents(){
   let q = (document.getElementById("parentSearch")?.value || "").toLowerCase();
