@@ -97,7 +97,7 @@ Un seul service qui fait deux choses : il **héberge l'application** (dossier `p
 ### Limitation des messages des parents
 - Un parent peut envoyer au maximum **5 nouveaux messages en 10 minutes**.
 - Avec PostgreSQL, les tentatives sont enregistrées dans `pp_rate_limits` et contrôlées atomiquement sous verrou transactionnel : la limite est partagée entre les instances du serveur.
-- En mode fichier local, la limite est conservée en mémoire du processus ; ce mode est prévu pour une instance unique et ne fournit pas une limitation distribuée.
+- En mode fichier local, les tentatives sont enregistrées dans le fichier de données et survivent aux redémarrages ; ce mode reste prévu pour une instance unique et ne fournit pas une limitation distribuée entre plusieurs processus.
 
 ## À savoir
 
