@@ -74,7 +74,11 @@ async function request(path, method, body, token) {
       state: {
         parents: [{ id: 101, name: 'Parent Test', phone: '699000101', children: [{ name: 'Élève Test', className: '6e', gescoStudentId: 9001, gescoSchoolYearId: 2026 }] }, { id: 102, name: 'Autre Parent', phone: '699000102', children: [{ name: 'Autre Élève', className: '5e', gescoStudentId: 9002, gescoSchoolYearId: 2026 }] }],
         messages: [], bulletinRequests: [], bulletins: [], bulletinHistory: [],
-        grades: [], absences: [], annonces: [], profileRequests: []
+        grades: [], absences: [], annonces: [
+          { id: 'ann-all', title: 'Annonce générale', body: 'Tous les parents', target: 'Tous', byAcc: 'admin' },
+          { id: 'ann-6e', title: 'Annonce 6e', body: 'Classe 6e', target: '6e', byAcc: 'admin' },
+          { id: 'ann-5e', title: 'Annonce 5e', body: 'Classe 5e', target: '5e', byAcc: 'admin' }
+        ], profileRequests: []
       }
     }, admin);
 
@@ -82,6 +86,10 @@ async function request(path, method, body, token) {
     const parent = parentSetup.token;
     const otherParentSetup = await request('/api/auth/setup', 'POST', { username: 'Autre Parent', pin: '8462' });
     const otherParent = otherParentSetup.token;
+    const parentAnnouncements = await request('/api/sync', 'POST', { baseRevision: 1, state: {} }, parent);
+    const otherParentAnnouncements = await request('/api/sync', 'POST', { baseRevision: 1, state: {} }, otherParent);
+    assert.deepEqual(parentAnnouncements.state.annonces.map(x => x.id).sort(), ['ann-6e', 'ann-all'], 'un parent ne reçoit que les annonces générales et celles de ses classes');
+    assert.deepEqual(otherParentAnnouncements.state.annonces.map(x => x.id).sort(), ['ann-5e', 'ann-all'], 'un autre parent ne reçoit pas les annonces réservées à la classe voisine');
 
     // Vérifie les trois ressources GESCO accessibles au parent via une assertion courte.
     process.env.GESCO_API_URL = 'https://gesco.test';
