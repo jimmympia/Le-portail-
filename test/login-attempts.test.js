@@ -17,4 +17,4 @@ assert.equal(attempts.isBlocked('known-user', 2, 60000, 3002), true, 'les échec
 attempts.clear('known-user');
 assert.equal(attempts.isBlocked('known-user', 1, 60000, 3003), false, 'une connexion réussie peut effacer le compteur');
 
-process.stdout.write('Tests des compteurs de tentatives réussis.\\n');
+process.stdout.write('Tests des compteurs de tentatives réussis.\n');
