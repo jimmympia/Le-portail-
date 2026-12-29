@@ -905,7 +905,7 @@ async function route(req, res, url, body, ip) {
     need(ctx.me && Array.isArray(ctx.me.children), 403, 'Dossier parent introuvable');
     const studentId = decodeURIComponent(gescoParentDataMatch[1]);
     const resource = gescoParentDataMatch[2];
-    need(/^\\d+$/.test(studentId) && Number(studentId) > 0, 400, 'Identifiant élève invalide');
+    need(/^\d+$/.test(studentId) && Number(studentId) > 0, 400, 'Identifiant élève invalide');
     const child = ctx.me.children.find(item => item && typeof item === 'object' &&
       String(item.gescoStudentId || '') === studentId && item.gescoSchoolYearId);
     need(child, 403, 'Cet élève n’est pas associé à votre compte parent dans GESCO');
