@@ -360,6 +360,20 @@ async function request(path, method, body, token) {
     delete unlinkedParents.find(item => String(item.id) === '101').children[0].gescoSchoolYearId;
     const unlinkedSync = await request('/api/sync', 'POST', { baseRevision: parentAuditView.revision, state: { parents: unlinkedParents } }, admin);
     assert.ok(unlinkedSync.state.parentLinkAudit.some(item => item.parentId === '101' && item.action === 'unlinked' && item.previousStudentId === '9003'), 'le retrait du lien GESCO est audité');
+    // Le changement de code révoque les autres appareils sans déconnecter l'appareil courant.
+    const secondParentLogin = await request('/api/auth/login', 'POST', { username: 'Parent Test', password: '7391' });
+    const changedPin = await request('/api/auth/password', 'POST', { currentPassword: '7391', newPassword: '7392' }, parent);
+    assert.equal(changedPin.ok, true);
+    const currentSessionStillWorks = await request('/api/sync', 'POST', { baseRevision: unlinkedSync.revision, state: { messages: [sent] } }, parent);
+    assert.ok(currentSessionStillWorks.state.messages.some(item => item.id === sent.id), 'la session qui change le code reste active');
+    const revokedSession = await fetch(base + '/api/sync', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + secondParentLogin.token },
+      body: JSON.stringify({ baseRevision: currentSessionStillWorks.revision, state: { messages: [sent] } })
+    });
+    assert.equal(revokedSession.status, 401, 'les autres sessions du compte sont révoquées après changement du code');
+    const newPinLogin = await request('/api/auth/login', 'POST', { username: 'Parent Test', password: '7392' });
+    assert.ok(newPinLogin.token, 'le nouveau code permet une nouvelle connexion');
+
     process.stdout.write('Tests fonctionnels réussis : authentification, envoi parent, pièces jointes privées, limitation des envois, journal d’audit, immutabilité et non-suppression des messages.\n');
   } finally {
     await new Promise(resolve => server.close(resolve));
