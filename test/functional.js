@@ -218,7 +218,7 @@ async function request(path, method, body, token) {
     const changedParents = JSON.parse(JSON.stringify(adminPull.state.parents));
     const auditParent = changedParents.find(item => String(item.id) === '101');
     assert.ok(auditParent && auditParent.children && auditParent.children[0], 'le parent de test possède un enfant');
-    auditParent.children[0].gescoStudentId = '9003';
+    auditParent.children[0].gescoStudentId = 9003;
     auditParent.children[0].gescoSchoolYearId = 2027;
     const changedLinkSync = await request('/api/sync', 'POST', { baseRevision: finalParent.revision, state: { parents: changedParents } }, admin);
     assert.ok(changedLinkSync.state.parentLinkAudit.some(item => item.parentId === '101' && item.action === 'changed' && item.previousStudentId === '9001' && item.studentId === '9003'), 'le changement de lien GESCO est audité');
@@ -235,7 +235,7 @@ async function request(path, method, body, token) {
       const parsed = new URL(url);
       assert.equal(parsed.pathname, '/api/integrations/portal/students/9003/link-status');
       assert.equal(parsed.searchParams.get('schoolYearId'), '2027');
-      const claims = JSON.parse(Buffer.from(String(options.headers.Authorization).replace(/^Bearer /, '').split('.')[1], 'base64url').toString('utf8'));
+      const claims = JSON.parse(Buffer.from(String(options.headers.authorization || options.headers.Authorization).replace(/^Bearer /, '').split('.')[1], 'base64url').toString('utf8'));
       assert.equal(claims.student_id, 9003);
       assert.equal(claims.school_year_id, 2027);
       assert.equal(claims.scope, 'student-link:status:read');
