@@ -33,5 +33,5 @@ test('la file des événements de bulletins ne tronque plus les éléments ancie
  assert.doesNotMatch(source,/q\.length\s*>\s*300|q\.splice\(0/);
 });
 test('une file vide n’est créée que si aucune donnée antérieure n’existe',()=>{
- const h=harness();assert.deepEqual(h.api.load(),[]);h.api.enqueue('message',{id:1});assert.equal(h.api.load().length,1);
+ const h=harness();assert.equal(h.api.load().length,0);h.api.enqueue('message',{id:1});assert.equal(h.api.load().length,1);
 });
