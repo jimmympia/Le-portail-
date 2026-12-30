@@ -10,12 +10,12 @@ const end = html.indexOf('\n}\n', start);
 assert.notEqual(end, -1, 'collectChildren doit être une fonction complète');
 const source = html.slice(start, end + 3);
 
-function runCollect(yearValue) {
+function runCollect(yearValue, studentValue = '9001') {
   const calls = [];
   const fields = {
     '.child-name': [{ value: 'Élève Test' }],
     '.child-class': [{ value: '6e A' }],
-    '.child-gesco-id': [{ value: '9001', dataset: { verified: 'true', legacyId: '' } }],
+    '.child-gesco-id': [{ value: studentValue, dataset: { verified: 'true', legacyId: '' } }],
     '.child-gesco-year-id': [{ value: yearValue }]
   };
   const context = {
@@ -42,6 +42,12 @@ assert.equal(invalid.result.length, 1);
 assert.equal(invalid.result[0].gescoStudentId, undefined,
   'un identifiant GESCO ne doit pas être confirmé sans année scolaire valide');
 assert.equal(invalid.calls.length, 1);
+
+const malformedId = runCollect('2026', '9001x');
+assert.equal(malformedId.result[0].gescoStudentId, undefined,
+  'un identifiant non numérique ne doit pas être enregistré comme rattachement vérifié');
+assert.equal(malformedId.calls.length, 1,
+  'un identifiant GESCO invalide doit déclencher un message de correction');
 console.log('Association GESCO parent-enfant : tests réussis.');
 
 // Les exports CSV doivent neutraliser les cellules pouvant devenir des formules.
