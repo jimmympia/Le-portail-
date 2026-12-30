@@ -149,17 +149,23 @@ async function request(path, method, body, token) {
       studentId: 9003, schoolYearId: 2026, reconciliationStatus: 'mismatch',
       at: new Date(Date.now() + 3000).toISOString()
     });
-    const adminOwnedAttachment = await request('/api/attachments', 'POST', { name: 'justificatif-enfant.pdf', data: pdfData }, admin);
+    const verifiedSiblingAttachment = await request('/api/attachments', 'POST', { name: 'justificatif-enfant-verifie.pdf', data: pdfData }, admin);
+    const unverifiedSiblingAttachment = await request('/api/attachments', 'POST', { name: 'justificatif-enfant-non-verifie.pdf', data: pdfData }, admin);
     _db().state.absences = [
-      { id: 'absence-verified-sibling', student: 'Élève Test', className: '6e', justification: { attach: { fileId: adminOwnedAttachment.id } } },
-      { id: 'absence-unverified-sibling', student: 'Second Élève Test', className: '6e', justification: { attach: { fileId: adminOwnedAttachment.id } } }
+      { id: 'absence-verified-sibling', student: 'Élève Test', className: '6e', justification: { attach: { fileId: verifiedSiblingAttachment.id } } },
+      { id: 'absence-unverified-sibling', student: 'Second Élève Test', className: '6e', justification: { attach: { fileId: unverifiedSiblingAttachment.id } } }
     ];
     const parentAccount = _db().accounts['parent:101'];
     assert.equal(require('../server')._test.absenceFor(parentAccount, _db().state.absences[0]), true,
       'le parent reste éligible à l’absence de son enfant vérifié');
     assert.equal(require('../server')._test.absenceFor(parentAccount, _db().state.absences[1]), false,
       'le parent ne reçoit pas de notification pour le frère/la sœur dont le lien est non vérifié');
-    const deniedSiblingAttachment = await fetch(base + '/api/attachments/' + adminOwnedAttachment.id, {
+    const allowedSiblingAttachment = await fetch(base + '/api/attachments/' + verifiedSiblingAttachment.id, {
+      headers: { authorization: 'Bearer ' + parent }
+    });
+    assert.equal(allowedSiblingAttachment.status, 200,
+      'le parent conserve l’accès au justificatif de son enfant vérifié');
+    const deniedSiblingAttachment = await fetch(base + '/api/attachments/' + unverifiedSiblingAttachment.id, {
       headers: { authorization: 'Bearer ' + parent }
     });
     assert.equal(deniedSiblingAttachment.status, 404,
