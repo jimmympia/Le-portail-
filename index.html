@@ -57,6 +57,60 @@
 })(window);
 </script>
 
+<script id="pp-outbox-indexeddb">
+(function(root){
+ 'use strict';
+ var DB_NAME='portail-parents-offline',DB_VERSION=1,STORE='queues',RECORD='outbox';
+ var dbPromise=null,writeChain=Promise.resolve(),lastError='',ready=false;
+ function open(){
+  if(dbPromise)return dbPromise;
+  dbPromise=new Promise(function(resolve,reject){
+   if(!root.indexedDB){reject(new Error('IndexedDB indisponible'));return;}
+   var req=root.indexedDB.open(DB_NAME,DB_VERSION);
+   req.onupgradeneeded=function(){var db=req.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE);};
+   req.onsuccess=function(){resolve(req.result);};
+   req.onerror=function(){reject(req.error||new Error('Ouverture IndexedDB échouée'));};
+   req.onblocked=function(){reject(new Error('Ouverture IndexedDB bloquée par un autre onglet'));};
+  });
+  return dbPromise;
+ }
+ function read(){
+  return open().then(function(db){return new Promise(function(resolve,reject){
+   var tx=db.transaction(STORE,'readonly'),req=tx.objectStore(STORE).get(RECORD);
+   req.onsuccess=function(){resolve(req.result||null);};req.onerror=function(){reject(req.error);};
+  });});
+ }
+ function write(queue,source){
+  var snapshot=JSON.parse(JSON.stringify(queue));
+  writeChain=writeChain.then(function(){return open();}).then(function(db){return new Promise(function(resolve,reject){
+   var tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).put({queue:snapshot,updatedAt:new Date().toISOString(),source:source||'local'},RECORD);
+   tx.oncomplete=function(){lastError='';ready=true;resolve(true);};
+   tx.onerror=function(){reject(tx.error||new Error('Écriture IndexedDB échouée'));};
+   tx.onabort=function(){reject(tx.error||new Error('Transaction IndexedDB annulée'));};
+  });}).catch(function(e){lastError=e.message||String(e);ready=false;throw e;});
+  return writeChain;
+ }
+ function migrate(storage,key){
+  return read().then(function(record){
+   var raw=storage.getItem(key),local=null;
+   if(raw){try{local=JSON.parse(raw);}catch(e){return {status:'local-corrupt',record:record};}}
+   if(Array.isArray(local)&&local.length){
+    if(!record||!Array.isArray(record.queue)||record.queue.length===0||local.length>=record.queue.length){
+     return write(local,'migration-localStorage').then(function(){return {status:'migrated',count:local.length};});
+    }
+    return {status:'indexeddb-newer',count:record.queue.length};
+   }
+   if(record&&Array.isArray(record.queue)&&record.queue.length){
+    storage.setItem(key,JSON.stringify(record.queue));
+    return {status:'restored',count:record.queue.length};
+   }
+   return write(Array.isArray(local)?local:[],'initial').then(function(){return {status:'initialized',count:Array.isArray(local)?local.length:0};});
+  });
+ }
+ root.PPOutboxIDB={open:open,read:read,write:write,migrate:migrate,status:function(){return {ready:ready,error:lastError};}};
+})(window);
+</script>
+
 <script id="pp-sync-reconcile">
 (function (root) {
   'use strict';
@@ -9473,7 +9527,7 @@ window.__ppServerReady = (function(){
 <script id="pp23117-sprint3">
 (function(){
   'use strict';
-  window.GESCO_VERSION = '2.3.119';
+  window.GESCO_VERSION = '2.3.120';
   var OUTBOX_KEY = 'gesco_outbox_v1';
   var AUTOBACKUP_KEY = 'gesco_autobackup_v1';
 
@@ -9491,13 +9545,21 @@ window.__ppServerReady = (function(){
 
   /* ========== File d’attente hors ligne ========== */
   var outboxStorage = window.PPOutboxStorage.create(localStorage, OUTBOX_KEY);
+  var outboxIDBStatus = {ready:false,error:'Migration IndexedDB en cours'};
+  window.PP_OUTBOX_IDB_STATUS = outboxIDBStatus;
+  window.PPOutboxIDB.migrate(localStorage,OUTBOX_KEY).then(function(result){outboxIDBStatus.ready=true;outboxIDBStatus.error='';outboxIDBStatus.result=result;}).catch(function(e){outboxIDBStatus.ready=false;outboxIDBStatus.error=e.message||String(e);console.warn('File IndexedDB indisponible, stockage local conservé',e);});
   function loadOutbox(){
     try { delete window.PP_OUTBOX_ERROR; return outboxStorage.load(); }
     catch(e){ window.PP_OUTBOX_ERROR=e.message||'File hors ligne illisible'; console.error(window.PP_OUTBOX_ERROR); return []; }
   }
-  function saveOutbox(arr){ return outboxStorage.save(arr); }
+  function saveOutbox(arr){
+    var saved=outboxStorage.save(arr);
+    window.PPOutboxIDB.write(arr,'outbox-save').catch(function(e){outboxIDBStatus.ready=false;outboxIDBStatus.error=e.message||String(e);console.error('Copie IndexedDB échouée ; file localStorage conservée',e);});
+    return saved;
+  }
   function enqueue(type, payload){
     var item = outboxStorage.enqueue(type, payload);
+    window.PPOutboxIDB.write(loadOutbox(),'enqueue').catch(function(e){outboxIDBStatus.ready=false;outboxIDBStatus.error=e.message||String(e);console.error('Opération conservée dans localStorage, IndexedDB en erreur',e);});
     if (typeof markLocalChange === 'function') markLocalChange();
     return item;
   }
@@ -9587,7 +9649,7 @@ window.__ppServerReady = (function(){
   function buildBackupPayload(){
     return {
       app: 'Portail_Parents',
-      version: '2.3.119',
+      version: '2.3.120',
       exportedAt: new Date().toISOString(),
       deviceId: (state.api && state.api.deviceId) || null,
       counts: {
@@ -9743,6 +9805,7 @@ window.__ppServerReady = (function(){
       + '<button type="button" class="btn secondary" onclick="importFullBackup()">⬆ Restaurer depuis un fichier</button> '
       + '<button type="button" class="btn secondary" onclick="restoreAutoBackup()">Récupérer la sauvegarde auto du navigateur</button>'
       + '</div>'
+      + (window.PP_OUTBOX_IDB_STATUS && window.PP_OUTBOX_IDB_STATUS.error ? '<div class="panel" style="margin-top:12px;border:1px solid #b45309;color:#b45309"><b>Stockage hors ligne secondaire : attention</b><p>' + escH(window.PP_OUTBOX_IDB_STATUS.error) + '</p>La file principale reste conservée dans le stockage local du navigateur.</div>' : '')
       + (window.PP_OUTBOX_ERROR ? '<div class="panel" style="margin-top:12px;border:1px solid #b91c1c;color:#b91c1c"><b>Attention : file hors ligne illisible</b><p>' + escH(window.PP_OUTBOX_ERROR) + '</p>Le contenu original a été préservé. Récupérez la copie de secours avant toute réinitialisation.</div>' : '')
       + '<div class="panel" style="margin-top:12px"><h3>File d’attente (20 dernières)</h3><div class="list">'
       + (q.slice().reverse().slice(0, 20).map(function(x){
@@ -9866,7 +9929,7 @@ window.__ppServerReady = (function(){
 
   try {
     var title = document.querySelector('title');
-    if (title) title.textContent = 'Portail Parents — V2.3.119';
+    if (title) title.textContent = 'Portail Parents — V2.3.120';
   } catch (e) {}
 })();
 </script>
