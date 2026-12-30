@@ -309,7 +309,7 @@ function buildGescoLinkSummary(parents, audit) {
       if (!linked) { summary.unlinked++; continue; }
       summary.linked++;
       const childRef = parentLinkChildRef(parent, index);
-      const check = childRef && latestChecks.get(childRef);
+      const check = childRef && latestLinkEvents.get(childRef);
       if (!check || String(check.studentId) !== String(child.gescoStudentId) ||
           Number(check.schoolYearId) !== child.gescoSchoolYearId) summary.unchecked++;
       else if (check.reconciliationStatus === 'verified') summary.verified++;
@@ -585,11 +585,13 @@ function viewFor(ctx) {
     const children = p && Array.isArray(p.children) ? p.children : [];
     // Un enfant lié à GESCO n'ouvre les données scolaires locales qu'après une
     // vérification administrative positive correspondant exactement au lien courant.
-    const latestChecks = new Map();
+    const latestLinkEvents = new Map();
+    // Le dernier événement, quelle que soit son action, fait foi : un ancien
+    // contrôle positif ne doit pas redevenir valable après un changement,
+    // retrait ou remplacement administratif du rattachement.
     for (const event of A('parentLinkAudit')) {
-      if (!event || event.action !== 'checked' || !event.childRef) continue;
-      const previous = latestChecks.get(event.childRef);
-      if (!previous || String(event.at || '') >= String(previous.at || '')) latestChecks.set(event.childRef, event);
+      if (!event || !event.childRef) continue;
+      latestLinkEvents.set(event.childRef, event);
     }
     const eligibleChildren = children.filter((child, index) => {
       if (!isObj(child)) return true; // compatibilité des anciennes fiches non structurées
