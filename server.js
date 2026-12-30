@@ -109,7 +109,7 @@ function autoProvision() {
   (st.parents || []).forEach(p => { const r = provision('parent', p); if (r) keep.add(r.account.id); });
   if (isObj(st.supervisor) && st.supervisor.id != null) { const r = provision('supervisor', st.supervisor); if (r) keep.add(r.account.id); }
   (st.staff || []).forEach(x => { const r = provision('staff', x); if (r) keep.add(r.account.id); });
-  for (const id of Object.keys(db.accounts)) if (!keep.has(id)) { delete db.accounts[id]; delete db.notifs[id]; }
+  for (const id of Object.keys(db.accounts)) if (!keep.has(id)) { delete db.accounts[id]; delete db.notifs[id]; delete db.push[id]; }
   for (const [h, s] of Object.entries(db.sessions)) if (!db.accounts[s.acc]) delete db.sessions[h];
 }
 function findAccounts(typed, phone) {
