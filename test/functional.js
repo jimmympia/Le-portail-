@@ -186,8 +186,8 @@ async function request(path, method, body, token) {
     }, parent);
     assert.equal(JSON.stringify(_db().state.absences[1].justification), siblingAbsenceBefore,
       'un parent ne peut pas modifier le justificatif d’un frère ou d’une sœur non vérifié(e), même dans la même classe');
-    assert.notEqual(siblingAbsenceWrite.state.absences.find(item => item.id === 'absence-unverified-sibling'), undefined,
-      'la réponse ne donne pas de droit supplémentaire sur l’absence non éligible');
+    assert.equal(siblingAbsenceWrite.state.absences.find(item => item.id === 'absence-unverified-sibling'), undefined,
+      'la réponse parentale ne révèle pas l’absence non éligible');
     assert.equal(require('../server')._test.absenceFor(parentAccount, _db().state.absences[0]), true,
       'le parent reste éligible à l’absence de son enfant vérifié');
     assert.equal(require('../server')._test.absenceFor(parentAccount, _db().state.absences[1]), false,
