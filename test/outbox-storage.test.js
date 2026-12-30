@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
-const match=/<script id="pp-outbox-storage">([\\s\\S]*?)<\\/script>/.exec(html);
+const match=/<script id="pp-outbox-storage">([\s\S]*?)<\/script>/.exec(html);
 assert.ok(match,'le stockage outbox non destructif doit être présent');
 function harness(seed,failWrites){
  const data=new Map(Object.entries(seed||{}));
