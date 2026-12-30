@@ -193,26 +193,29 @@ function ctxFor(acc) {
 }
 const inClasses = (ctx, c) => ctx.classes.includes(norm(c));
 
+function parentChildEligible(parent, child, childIndex) {
+  if (!isObj(child)) return false;
+  const linked = child.gescoStudentId != null || child.gescoSchoolYearId != null;
+  if (!linked) return true;
+  if (!Number.isSafeInteger(child.gescoStudentId) || child.gescoStudentId <= 0 ||
+      !Number.isSafeInteger(child.gescoSchoolYearId) || child.gescoSchoolYearId <= 0) return false;
+  const childRef = parentLinkChildRef(parent, childIndex);
+  if (!childRef) return false;
+  let latest = null;
+  for (const event of Array.isArray(db.state.parentLinkAudit) ? db.state.parentLinkAudit : []) {
+    if (event && event.childRef === childRef) latest = event;
+  }
+  return !!latest && latest.action === 'checked' && latest.reconciliationStatus === 'verified' &&
+    String(latest.studentId) === String(child.gescoStudentId) &&
+    Number(latest.schoolYearId) === child.gescoSchoolYearId;
+}
 function parentEligibleClasses(parent) {
   const eligible = new Set();
   if (!parent) return eligible;
   const children = Array.isArray(parent.children) ? parent.children : [];
-  const latest = new Map();
-  for (const event of Array.isArray(db.state.parentLinkAudit) ? db.state.parentLinkAudit : []) {
-    if (event && event.childRef) latest.set(event.childRef, event);
-  }
   if (!children.length && parent.className) eligible.add(norm(parent.className));
   children.forEach((child, index) => {
-    if (!isObj(child)) return;
-    const linked = child.gescoStudentId != null || child.gescoSchoolYearId != null;
-    if (linked) {
-      if (!Number.isSafeInteger(child.gescoStudentId) || child.gescoStudentId <= 0 ||
-          !Number.isSafeInteger(child.gescoSchoolYearId) || child.gescoSchoolYearId <= 0) return;
-      const event = latest.get(parentLinkChildRef(parent, index));
-      if (!event || event.action !== 'checked' || event.reconciliationStatus !== 'verified' ||
-          String(event.studentId) !== String(child.gescoStudentId) ||
-          Number(event.schoolYearId) !== child.gescoSchoolYearId) return;
-    }
+    if (!parentChildEligible(parent, child, index)) return;
     const cls = child.className || child.classe || child.class;
     if (cls) eligible.add(norm(cls));
   });
@@ -864,8 +867,15 @@ function addressed(a, m) {
 function absenceFor(a, x) {
   const ctx = ctxFor(a), p = ctx.me;
   if (!p || !inClasses(ctx, x.className)) return false;
-  const kids = (p.children || []).map(c => norm(typeof c === 'object' ? c.name : c)).concat(norm(p.student));
-  return kids.includes(norm(x.student));
+  const children = Array.isArray(p.children) ? p.children : [];
+  const childMatch = children.some((child, index) => {
+    const name = isObj(child) ? child.name : child;
+    const cls = isObj(child) ? (child.className || child.classe || child.class) : null;
+    return norm(name) === norm(x.student) && (!cls || norm(cls) === norm(x.className)) &&
+      parentChildEligible(p, child, index);
+  });
+  if (childMatch) return true;
+  return !children.length && norm(p.student) === norm(x.student);
 }
 async function pushToAccount(a, payload) {
   let sent = 0, failed = 0;
@@ -1587,4 +1597,4 @@ async function start() {
 async function stop() { console.log('Arrêt : sauvegarde des données…'); server.close(); try { await store.flush(); } catch (e) {} process.exit(0); }
 process.on('SIGTERM', stop); process.on('SIGINT', stop);
 if (require.main === module) start().catch(e => { console.error('Démarrage impossible :', e.message); process.exit(1); });
-module.exports = { start, server, _db: () => db };
+module.exports = { start, server, _db: () => db, _test: { absenceFor } };
