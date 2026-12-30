@@ -424,6 +424,15 @@ async function request(path, method, body, token) {
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     };
     try {
+      const repairWithoutConfirmation = await fetch(base + '/api/admin/gesco-links/repair', {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + admin },
+        body: JSON.stringify({ parentId: '101', childIndex: 0, studentId: 9004, schoolYearId: 2028 })
+      });
+      assert.equal(repairWithoutConfirmation.status, 400, 'la correction exige une confirmation explicite');
+      assert.equal(reconciliationCalls, 0, 'une correction non confirmée ne contacte pas GESCO');
+      const unchangedBeforeRepair = _db().state.parents.find(item => String(item.id) === '101').children[0];
+      assert.equal(unchangedBeforeRepair.gescoStudentId, 9003, 'une correction non confirmée ne modifie pas le lien');
+      assert.equal(unchangedBeforeRepair.gescoSchoolYearId, 2027, 'une correction non confirmée ne modifie pas l’année');
       const checked = await request('/api/admin/gesco-links/check', 'POST', { parentId: '101', childIndex: 0 }, admin);
       assert.equal(checked.status, 'verified');
       assert.equal(checked.check.currentActiveEnrollment.schoolYearId, 2027);
