@@ -112,6 +112,22 @@ async function request(path, method, body, token) {
     const uncheckedParentView = await request('/api/sync', 'POST', { baseRevision: verifiedParentView.revision, state: {} }, otherParent);
     assert.deepEqual(uncheckedParentView.state.grades, [],
       'un rattachement GESCO non vérifié ne donne pas accès aux notes locales');
+    const verifiedChildRef = _db().state.parentLinkAudit[0].childRef;
+    _db().state.parentLinkAudit.push({
+      id: 'unlink-after-verify', action: 'unlinked', parentId: '101', childRef: verifiedChildRef,
+      studentId: null, schoolYearId: null, at: new Date(Date.now() + 1000).toISOString()
+    });
+    const afterUnlinkView = await request('/api/sync', 'POST', { baseRevision: uncheckedParentView.revision, state: {} }, parent);
+    assert.deepEqual(afterUnlinkView.state.grades, [],
+      'un retrait du lien invalide immédiatement une ancienne vérification positive');
+    _db().state.parentLinkAudit.push({
+      id: 'recheck-after-relink', action: 'checked', parentId: '101', childRef: verifiedChildRef,
+      studentId: 9001, schoolYearId: 2026, reconciliationStatus: 'verified',
+      at: new Date(Date.now() + 2000).toISOString()
+    });
+    const afterRecheckView = await request('/api/sync', 'POST', { baseRevision: afterUnlinkView.revision, state: {} }, parent);
+    assert.deepEqual(afterRecheckView.state.grades.map(item => item.id), ['gesco-gated-verified'],
+      'seule une nouvelle vérification positive rétablit l’accès après rattachement');
     // Un endpoint push ne doit être rattaché qu’à un seul compte ; un compte garde au plus cinq appareils.
     const pushCrypto = require('node:crypto');
     const pushSubscription = (n) => {
