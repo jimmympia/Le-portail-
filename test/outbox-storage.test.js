@@ -33,7 +33,9 @@ test('la file des événements de bulletins ne tronque plus les éléments ancie
  assert.doesNotMatch(source,/q\.length\s*>\s*300|q\.splice\(0/);
 });
 test('le module IndexedDB prévoit migration, restauration et copie durable',()=>{
- const source=html.match(/<script id="pp-outbox-indexeddb">([\\s\\S]*?)<\\/script>/);
+ const start=html.indexOf('<script id="pp-outbox-indexeddb">');
+ const end=html.indexOf('</script>',start);
+ const source=start>=0&&end>start?[html.slice(start,end)]:null;
  assert.ok(source,'le gestionnaire IndexedDB est intégré');
  assert.match(source[1],/migration-localStorage/);
  assert.match(source[1],/restored/);
