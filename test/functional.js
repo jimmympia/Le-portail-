@@ -28,6 +28,10 @@ async function request(path, method, body, token) {
   try {
     await request('/api/health');
 
+    const corsProbe = await fetch(base + '/api/health', { headers: { origin: 'https://site-inconnu.example' } });
+    assert.equal(corsProbe.headers.get('access-control-allow-origin'), null,
+      'une origine inconnue ne doit pas recevoir une autorisation CORS par défaut');
+
     // Un lien symbolique dans public/ ne doit jamais exposer un fichier extérieur.
     const fs = require('node:fs');
     const path = require('node:path');
