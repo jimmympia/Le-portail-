@@ -3687,7 +3687,7 @@ function parentLinkAuditPanel(){
     <div class="list">${entries.map(function(item){
       var parent=parents.find(function(p){return String(p.id)===String(item.parentId)});
       var action=labels[item.action]||"Événement GESCO";
-      var status=item.reconciliationStatus==="verified"?"Conforme":item.reconciliationStatus==="mismatch"?"Écart détecté":"";
+      var status=item.reconciliationStatus==="verified"?"Conforme":item.reconciliationStatus==="mismatch"?(item.reconciliationReason||"Écart détecté"):"";
       var date=item.at?new Date(item.at).toLocaleString("fr-FR"):"Date inconnue";
       var oldLink=item.previousStudentId!=null?"Ancien élève #"+item.previousStudentId+" · année #"+(item.previousSchoolYearId||"—"):"";
       var newLink=item.studentId!=null?"Élève #"+item.studentId+" · année #"+(item.schoolYearId||"—"):"";
@@ -3772,7 +3772,7 @@ async function portalCheckGescoLink(parentId, childIndex, button){
     var ok=result.status==="verified";
     var current=check.currentActiveEnrollment;
     var details=current?"Année/classe actuelle : "+String(current.schoolYear||current.schoolYearId||"—")+" · "+String(current.className||"—"):"Aucune inscription active actuelle retournée.";
-    var message=(ok?"✓ Lien vérifié":"⚠ Écart détecté")+". "+details+" Vérification seulement : le rattachement enregistré n’a pas été modifié.";
+    var message=(ok?"✓ Lien vérifié":"⚠ "+String(result.reasonLabel||"Écart détecté"))+". "+details+" Vérification seulement : le rattachement enregistré n’a pas été modifié.";
     if(box){
       box.className="gesco-link-check "+(ok?"gesco41-ok":"gesco41-bad");
       box.textContent=message;
@@ -3821,12 +3821,13 @@ async function portalReconcileAllGescoLinks(button, retryLinks){
       var check=result&&result.check||{},current=check.currentActiveEnrollment;
       var status=document.createElement("p");
       var currentYear=String(current&&(current.schoolYear||current.schoolYearId)||""),currentClass=String(current&&current.className||"");
+      var reasonLabel=result&&result.reasonLabel||"Écart détecté";
       if(result.status==="verified"){
         verified++;status.className="gesco41-ok";status.textContent="✓ Conforme à l’inscription active GESCO";
         reportRows.push([link.parentName,link.childName,link.className,link.studentId,link.yearId,"CONFORME",currentYear,currentClass,""]);
       }else{
-        mismatch++;status.className="gesco41-bad";status.textContent="⚠ Écart détecté";
-        reportRows.push([link.parentName,link.childName,link.className,link.studentId,link.yearId,"ÉCART",currentYear,currentClass,"À examiner"]);
+        mismatch++;status.className="gesco41-bad";status.textContent="⚠ "+reasonLabel;
+        reportRows.push([link.parentName,link.childName,link.className,link.studentId,link.yearId,"ÉCART",currentYear,currentClass,reasonLabel]);
         var repair=document.createElement("button");repair.type="button";repair.className="btn primary";repair.textContent="Examiner / corriger le rattachement";
         (function(parentId,childIndex){repair.addEventListener("click",function(){portalRepairGescoLink(Number(parentId),childIndex);});})(link.parentId,link.childIndex);
         item.appendChild(repair);
