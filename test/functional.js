@@ -13,6 +13,24 @@ const crypto = require('node:crypto');
 const { start, server, _db } = require('../server');
 
 const base = 'http://127.0.0.1:' + process.env.PORT;
+
+function assertGescoAssertion(token) {
+  const parts = String(token).split('.');
+  assert.equal(parts.length, 3, 'une assertion GESCO doit être un JWT à trois parties');
+  const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+  const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  assert.equal(header.alg, 'HS256', 'l’assertion GESCO doit utiliser HS256');
+  const expectedSignature = crypto.createHmac('sha256', process.env.PORTAL_GESCO_SHARED_SECRET)
+    .update(parts[0] + '.' + parts[1]).digest('base64url');
+  assert.equal(parts[2], expectedSignature, 'la signature doit être vérifiable avec le secret partagé');
+  assert.match(claims.jti || '', /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    'chaque assertion doit avoir un identifiant unique');
+  const now = Math.floor(Date.now() / 1000);
+  assert.ok(Number.isInteger(claims.iat) && claims.iat <= now + 2, 'la date d’émission doit être valide');
+  assert.ok(Number.isInteger(claims.exp) && claims.exp > now && claims.exp - claims.iat <= 90,
+    'l’assertion doit expirer dans un délai maximal de 90 secondes');
+  return claims;
+}
 async function request(path, method, body, token) {
   const res = await fetch(base + path, {
     method: method || 'GET',
@@ -187,7 +205,7 @@ async function request(path, method, body, token) {
       assert.equal(endpoint.pathname, '/api/integrations/portal/students/9001/report-cards/sequences/2');
       assert.equal(endpoint.searchParams.get('schoolYearId'), '2026');
       const authorization = options?.headers?.authorization || options?.headers?.Authorization || '';
-      const claims = JSON.parse(Buffer.from(String(authorization).replace(/^Bearer /, '').split('.')[1], 'base64url').toString('utf8'));
+      const claims = assertGescoAssertion(String(authorization).replace(/^Bearer /, ''));
       assert.equal(claims.student_id, 9001);
       assert.equal(claims.school_year_id, 2026);
       assert.equal(claims.sequence_number, 2);
@@ -357,7 +375,7 @@ async function request(path, method, body, token) {
       if (parsed.pathname.endsWith('/report-cards/sequences/1')) {
         assert.equal(parsed.searchParams.get('schoolYearId'), '2026');
         const token = String(options.headers.authorization || options.headers.Authorization || '').replace(/^Bearer /, '');
-        const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+        const claims = assertGescoAssertion(token);
         assert.equal(claims.student_id, 9001);
         assert.equal(claims.sequence_number, 1);
         assert.equal(claims.scope, 'report-cards:sequence:read');
@@ -373,7 +391,7 @@ async function request(path, method, body, token) {
       assert.equal(parsed.pathname, expectedPath);
       assert.equal(parsed.searchParams.get('schoolYearId'), '2026');
       const token = String(options.headers.authorization || options.headers.Authorization || '').replace(/^Bearer /, '');
-      const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+      const claims = assertGescoAssertion(token);
       assert.equal(claims.iss, 'le-portail');
       assert.equal(claims.aud, 'gesco');
       assert.equal(claims.sub, '101');
