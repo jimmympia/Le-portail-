@@ -525,7 +525,7 @@ function authorize(key, old, raw, ctx) {
     }
     case 'absences': {
       if (role === 'parent') {
-        if (!(old && inClasses(ctx, old.className))) return null;
+        if (!(old && absenceFor(ctx.acc, old))) return null;
         const upd = pick(raw, ['justification', 'status']);
         if (isObj(upd.justification)) { upd.justification = Object.assign({}, upd.justification); if (upd.justification.attach) { const ca = cleanAttach(upd.justification.attach, ctx.acc); if (ca) upd.justification.attach = ca; else delete upd.justification.attach; } }
         return mergeRecord(key, old, upd);
@@ -628,7 +628,7 @@ function viewFor(ctx) {
           !Number.isSafeInteger(child.gescoSchoolYearId) || child.gescoSchoolYearId <= 0) return false;
       const childRef = parentLinkChildRef(p, index);
       const check = childRef && latestLinkEvents.get(childRef);
-      return !!check && check.reconciliationStatus === 'verified' &&
+      return !!check && check.action === 'checked' && check.reconciliationStatus === 'verified' &&
         String(check.studentId) === String(child.gescoStudentId) &&
         Number(check.schoolYearId) === child.gescoSchoolYearId;
     });
