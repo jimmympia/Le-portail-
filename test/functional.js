@@ -477,6 +477,16 @@ async function request(path, method, body, token) {
         'le journal identifie le deuxième enfant corrigé et non le premier enfant du parent');
       assert.equal(_db().state.parents.find(item => String(item.id) === '303').children[0].gescoStudentId, 9301,
         'la correction du deuxième enfant ne modifie pas le premier');
+      const checkedSecondChild = await request('/api/admin/gesco-links/check', 'POST', {
+        parentId: '303', childIndex: 1
+      }, admin);
+      assert.equal(checkedSecondChild.status, 'verified',
+        'la vérification GESCO du deuxième enfant aboutit indépendamment');
+      const secondChildCheckAudit = _db().state.parentLinkAudit.find(item =>
+        item.action === 'checked' && item.parentId === '303' && item.studentId === 9303);
+      assert.equal(secondChildCheckAudit.childRef, expectedSecondChildRef,
+        'le journal de vérification identifie le deuxième enfant et non le premier');
+
 
     } finally {
       global.fetch = reconciliationFetch;
