@@ -511,6 +511,14 @@ async function request(path, method, body, token) {
       }
     }
 
+    // La suppression d'un compte provisionné retire aussi ses abonnements push : ils ne doivent pas ressurgir si son identifiant est réutilisé.
+    _db().push['parent:102'] = [{ endpoint: 'https://push.example.test/old-parent-device', keys: { p256dh: 'old', auth: 'old' } }];
+    await request('/api/sync', 'POST', { baseRevision: _db().revision, state: {
+      parents: [{ id: 101, name: 'Parent Test', phone: '699000101', children: [{ name: 'Élève Test', className: '6e', gescoStudentId: 9001, gescoSchoolYearId: 2026 }] }]
+    } }, admin);
+    assert.equal(_db().accounts['parent:102'], undefined, 'le compte retiré du référentiel est supprimé');
+    assert.equal(_db().push['parent:102'], undefined, 'les abonnements push de l’ancien compte sont supprimés avec lui');
+
     process.stdout.write('Tests fonctionnels réussis : authentification, envoi parent, pièces jointes privées, limitation des envois, journal d’audit, immutabilité et non-suppression des messages.\n');
   } finally {
     await new Promise(resolve => server.close(resolve));
