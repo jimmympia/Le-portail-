@@ -168,6 +168,13 @@ async function request(path, method, body, token) {
       studentId: 9003, schoolYearId: 2026, reconciliationStatus: 'mismatch',
       at: new Date(Date.now() + 3000).toISOString()
     });
+    const firstChildRef = '101:' + crypto.createHash('sha256')
+      .update('eleve test|6e|0').digest('hex').slice(0, 20);
+    _db().state.parentLinkAudit.push({
+      id: 'bulletin-test-fresh-check', action: 'checked', parentId: '101', childRef: firstChildRef,
+      studentId: 9001, schoolYearId: 2026, reconciliationStatus: 'verified',
+      at: new Date(Date.now() + 4000).toISOString()
+    });
 
     // Les appels parentaux vers GESCO exigent une vérification positive et récente du lien.
     process.env.GESCO_API_URL = 'https://gesco.test';
