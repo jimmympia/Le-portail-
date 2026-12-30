@@ -949,7 +949,8 @@ async function route(req, res, url, body, ip) {
     let endpoint;
     try {
       endpoint = new URL('/api/integrations/portal/students/search', gescoBaseUrl);
-      need(['http:', 'https:'].includes(endpoint.protocol) && !endpoint.username && !endpoint.password, 503, 'Adresse de GESCO invalide');
+      need(endpoint.protocol === 'https:' || (endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)), 503, 'GESCO doit utiliser HTTPS hors développement local');
+      need(!endpoint.username && !endpoint.password, 503, 'Adresse de GESCO invalide');
     } catch (error) {
       if (error instanceof HttpError) throw error;
       throw new HttpError(503, 'Adresse de GESCO invalide');
@@ -1012,7 +1013,8 @@ async function route(req, res, url, body, ip) {
     let endpoint;
     try {
       endpoint = new URL('/api/integrations/portal/students/' + child.gescoStudentId + '/link-status', gescoBaseUrl);
-      need(['http:', 'https:'].includes(endpoint.protocol) && !endpoint.username && !endpoint.password, 503, 'Adresse de GESCO invalide');
+      need(endpoint.protocol === 'https:' || (endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)), 503, 'GESCO doit utiliser HTTPS hors développement local');
+      need(!endpoint.username && !endpoint.password, 503, 'Adresse de GESCO invalide');
     } catch (error) {
       if (error instanceof HttpError) throw error;
       throw new HttpError(503, 'Adresse de GESCO invalide');
@@ -1088,7 +1090,8 @@ async function route(req, res, url, body, ip) {
     try {
       endpoint = new URL('/api/integrations/portal/students/' + encodeURIComponent(studentId) +
         '/report-cards/sequences/' + sequenceNumber, gescoBaseUrl);
-      need(['http:', 'https:'].includes(endpoint.protocol) && !endpoint.username && !endpoint.password, 503, 'Adresse de GESCO invalide');
+      need(endpoint.protocol === 'https:' || (endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)), 503, 'GESCO doit utiliser HTTPS hors développement local');
+      need(!endpoint.username && !endpoint.password, 503, 'Adresse de GESCO invalide');
     } catch (error) {
       if (error instanceof HttpError) throw error;
       throw new HttpError(503, 'Adresse de GESCO invalide');
@@ -1177,7 +1180,8 @@ async function route(req, res, url, body, ip) {
     try {
       endpoint = new URL('/api/integrations/portal/students/' + encodeURIComponent(studentId) +
         (resource === 'financial-account' ? '/financial-account' : resource === 'timetable' ? '/timetable' : '/teacher-contacts'), gescoBaseUrl);
-      need(['http:', 'https:'].includes(endpoint.protocol) && !endpoint.username && !endpoint.password, 503, 'Adresse de GESCO invalide');
+      need(endpoint.protocol === 'https:' || (endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)), 503, 'GESCO doit utiliser HTTPS hors développement local');
+      need(!endpoint.username && !endpoint.password, 503, 'Adresse de GESCO invalide');
     } catch (error) {
       if (error instanceof HttpError) throw error;
       throw new HttpError(503, 'Adresse de GESCO invalide');
