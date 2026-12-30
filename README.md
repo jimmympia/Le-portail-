@@ -187,3 +187,27 @@ Le parent authentifié peut consulter le compte financier de chacun de ses enfan
 - Le serveur conserve un journal append-only des créations, lectures/accusés de réception et changements du suivi administratif. Il ne recopie pas le contenu des messages dans ce journal.
 - Le journal est accessible uniquement à l'administration dans le détail d'une conversation et est plafonné aux 50 000 événements les plus récents.
 - Cette protection ne remplace pas les sauvegardes régulières de la base : elles restent nécessaires pour la reprise après incident.
+
+---
+
+## Connexion sécurisée à GESCO
+
+Le Portail conserve exclusivement les comptes parents et les rattachements parent–enfant. GESCO reste la source officielle des élèves, inscriptions, classes, années scolaires et bulletins publiés.
+
+Configurer les variables suivantes dans l'environnement **du serveur** Le Portail (Render ou hébergeur équivalent) :
+
+- `GESCO_API_URL` : URL de base HTTPS du serveur GESCO, sans chemin d'API.
+- `PORTAL_GESCO_SHARED_SECRET` : secret aléatoire d'au moins 32 caractères, identique à `PORTAL_GESCO_SHARED_SECRET` dans l'environnement serveur GESCO.
+
+Le secret est utilisé uniquement entre serveurs pour la recherche privée et la signature des autorisations temporaires. Il ne doit jamais être placé dans le navigateur, l'application mobile, le dépôt Git ou les journaux. Il doit être distinct du secret réservé à Examens Diocésains.
+
+En production, GESCO doit être appelé en HTTPS. Le serveur refuse les redirections afin de ne pas transmettre de clé ou d'autorisation à une autre destination. Les appels protégés sont limités à l'élève, à l'année scolaire et à la ressource autorisés ; les bulletins séquentiels ne sont accessibles qu'après vérification du rattachement parent–élève.
+
+Avant l'ouverture aux parents :
+1. Configurer les deux variables dans les environnements serveurs correspondants, sans publier leurs valeurs.
+2. Vérifier que les deux côtés utilisent le même secret et que celui-ci contient au moins 32 caractères.
+3. Tester la recherche et la vérification d'un rattachement avec un compte de test.
+4. Publier un bulletin séquentiel de test dans GESCO puis vérifier sa consultation depuis un compte parent autorisé.
+5. Vérifier qu'un autre enfant non rattaché ou non vérifié est refusé.
+
+En cas d'absence de configuration, l'intégration doit rester indisponible ; ne pas désactiver les vérifications pour contourner l'erreur.
