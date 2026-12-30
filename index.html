@@ -3637,6 +3637,7 @@ function parents(){
         <button class="btn secondary" type="button" onclick="portalReconcileAllGescoLinks(this)">🔎 Vérifier tous les rattachements GESCO</button>
       </div>
       <p class="muted">Contrôle en lecture seule de tous les liens renseignés. Aucun rattachement ne sera modifié automatiquement.</p>
+      ${isAdmin() ? gescoLinkSummaryPanel() : ""}
       <div id="gescoReconciliationResults" aria-live="polite"></div>
       <div class="field"><label>Rechercher un parent, un élève ou une classe</label>
         <input id="parentSearch" oninput="filterParents()" placeholder="Ex. Dupont, 6e A...">
@@ -3644,6 +3645,21 @@ function parents(){
       <div id="parentList" class="list">${list.map(parentCard).join("") || empty()}</div>
     </div>
     ${isAdmin() ? parentLinkAuditPanel() : ""}`;
+}
+
+function gescoLinkSummaryPanel(){
+  var summary=state.gescoLinkSummary||{};
+  var cards=[
+    ["Élèves recensés",summary.children||0],
+    ["Liens GESCO",summary.linked||0],
+    ["Sans lien",summary.unlinked||0],
+    ["Conformes",summary.verified||0],
+    ["Écarts détectés",summary.mismatch||0],
+    ["À vérifier",summary.unchecked||0]
+  ];
+  return `<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:12px 0" aria-label="Synthèse des rattachements GESCO">
+    ${cards.map(function(card){return `<div class="item" style="margin:0;padding:12px"><div class="muted">${esc(card[0])}</div><strong style="font-size:1.35rem">${Number(card[1])}</strong></div>`;}).join("")}
+  </div><p class="muted">Synthèse des rattachements enregistrés. Un lien n’est déclaré conforme qu’après une vérification GESCO réussie ; les liens non contrôlés restent à vérifier.</p>`;
 }
 
 function parentLinkAuditPanel(){
