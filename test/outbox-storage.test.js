@@ -49,3 +49,13 @@ test('le stockage local existant reste le repli en cas de panne IndexedDB',()=>{
 test('une file vide n’est créée que si aucune donnée antérieure n’existe',()=>{
  const h=harness();assert.equal(h.api.load().length,0);h.api.enqueue('message',{id:1});assert.equal(h.api.load().length,1);
 });
+
+test('utilise un verrou Web Locks pour éviter deux vidages simultanés entre onglets',()=>{
+ const start=html.indexOf('<script id="pp23117-sprint3">');
+ const end=html.indexOf('</script>',start);
+ assert.ok(start>=0&&end>start,'le gestionnaire de file doit être présent');
+ const source=html.slice(start,end);
+ assert.match(source,/portail-parents-outbox-flush/);
+ assert.match(source,/locks\.request\([^,]+,\s*\{\s*mode:\s*'exclusive'\s*\}/);
+ assert.match(source,/if\s*\(!locks\s*\|\|\s*typeof locks\.request !== 'function'\) return localFlush\(silent\)/);
+});
