@@ -9,6 +9,7 @@ process.env.PUSH_ENABLED = 'false';
 process.env.BACKUP_EVERY_MS = '86400000';
 
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { start, server, _db } = require('../server');
 
 const base = 'http://127.0.0.1:' + process.env.PORT;
@@ -455,6 +456,28 @@ async function request(path, method, body, token) {
       assert.equal(correctedChild.gescoStudentId, 9004, 'le nouvel ID vérifié est enregistré');
       assert.equal(correctedChild.gescoSchoolYearId, 2028, 'la nouvelle année vérifiée est enregistrée');
       assert.ok(_db().state.parentLinkAudit.some(item => item.action === 'admin-corrected' && item.parentId === '101' && item.previousStudentId === 9003 && item.studentId === 9004), 'la correction admin est auditée avec ancien et nouveau lien');
+      // Avec plusieurs enfants, l'audit doit pointer vers l'enfant réellement corrigé.
+      _db().state.parents.push({
+        id: 303,
+        children: [
+          { name: 'Premier Test', className: '6e', gescoStudentId: 9301, gescoSchoolYearId: 2027 },
+          { name: 'Second Test', className: '5e', gescoStudentId: 9302, gescoSchoolYearId: 2027 }
+        ]
+      });
+      const secondChildRepair = await request('/api/admin/gesco-links/repair', 'POST', {
+        parentId: '303', childIndex: 1, studentId: 9303, schoolYearId: 2028,
+        confirmation: 'CORRIGER LE RATTACHEMENT'
+      }, admin);
+      assert.equal(secondChildRepair.ok, true, 'le deuxième enfant peut être corrigé après vérification GESCO');
+      const expectedSecondChildRef = '303:' + crypto.createHash('sha256')
+        .update('second test|5e|0').digest('hex').slice(0, 20);
+      const secondChildAudit = _db().state.parentLinkAudit.find(item =>
+        item.action === 'admin-corrected' && item.parentId === '303' && item.studentId === 9303);
+      assert.equal(secondChildAudit.childRef, expectedSecondChildRef,
+        'le journal identifie le deuxième enfant corrigé et non le premier enfant du parent');
+      assert.equal(_db().state.parents.find(item => String(item.id) === '303').children[0].gescoStudentId, 9301,
+        'la correction du deuxième enfant ne modifie pas le premier');
+
     } finally {
       global.fetch = reconciliationFetch;
       delete process.env.GESCO_API_URL;
