@@ -3659,7 +3659,14 @@ function gescoLinkSummaryPanel(){
   ];
   return `<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:12px 0" aria-label="Synthèse des rattachements GESCO">
     ${cards.map(function(card){return `<div class="item" style="margin:0;padding:12px"><div class="muted">${esc(card[0])}</div><strong style="font-size:1.35rem">${Number(card[1])}</strong></div>`;}).join("")}
-  </div><p class="muted">Synthèse des rattachements enregistrés. Un lien n’est déclaré conforme qu’après une vérification GESCO réussie ; les liens non contrôlés restent à vérifier.</p>`;
+  </div>
+  <div style="display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 12px" aria-label="Filtrer les rattachements GESCO">
+    <button class="btn secondary" type="button" data-gesco-filter="all" onclick="setGescoParentFilter('all')">Tous</button>
+    <button class="btn secondary" type="button" data-gesco-filter="verified" onclick="setGescoParentFilter('verified')">Conformes</button>
+    <button class="btn secondary" type="button" data-gesco-filter="mismatch" onclick="setGescoParentFilter('mismatch')">Écarts détectés</button>
+    <button class="btn secondary" type="button" data-gesco-filter="unchecked" onclick="setGescoParentFilter('unchecked')">À vérifier</button>
+    <button class="btn secondary" type="button" data-gesco-filter="unlinked" onclick="setGescoParentFilter('unlinked')">Sans lien</button>
+  </div><p class="muted">La synthèse et les filtres reposent sur les liens actuels et le dernier contrôle GESCO. Aucun rattachement n’est modifié automatiquement.</p>`;
 }
 
 function parentLinkAuditPanel(){
@@ -3699,17 +3706,22 @@ function parentCard(p){
   var kids = (p.children && p.children.length)
     ? p.children
     : (p.student ? [{ name: p.student, className: p.className }] : []);
+  var statuses = kids.map(function(c,i){return gescoChildLinkStatus(p.id,i);});
+  var filterStatuses = statuses.length ? statuses.join(" ") : "unlinked";
   var kidsHtml = kids.map(function(c,i){
     var linked = Number.isSafeInteger(c.gescoStudentId) && c.gescoStudentId > 0 && Number.isSafeInteger(c.gescoSchoolYearId) && c.gescoSchoolYearId > 0;
+    var linkStatus = gescoChildLinkStatus(p.id,i);
+    var statusLabel = linkStatus==="verified"?"Conforme GESCO":linkStatus==="mismatch"?"Écart GESCO détecté":linkStatus==="unlinked"?"Sans lien GESCO":"À vérifier dans GESCO";
     return '<div style="margin:8px 0;padding:10px;border:1px solid var(--border);border-radius:10px">'
       + '<span class="badge">' + esc(c.name) + ' · ' + esc(c.className) + '</span>'
+      + '<p class="muted" style="margin:6px 0">' + statusLabel + '</p>'
       + (linked ? '<p class="muted" style="margin:7px 0">Lien GESCO : élève #' + c.gescoStudentId + ' · année #' + c.gescoSchoolYearId + '</p>'
         + '<button class="btn secondary" type="button" onclick="portalCheckGescoLink(' + Number(p.id) + ',' + i + ',this)">Vérifier le lien GESCO</button>'
         + '<div class="gesco-link-check muted" aria-live="polite" style="margin-top:8px"></div>'
         : '<p class="muted" style="margin:7px 0">Aucun lien GESCO vérifié</p>')
       + '</div>';
   }).join("") || '<span class="muted">Aucun élève</span>';
-  return `<div class="item" data-parent="${p.id}">
+  return `<div class="item" data-parent="${p.id}" data-gesco-status="${esc(filterStatuses)}">
     <div class="item-head"><b>${esc(p.name)}</b><span class="badge">${kids.length} élève${kids.length>1?"s":""}</span></div>
     <div>${kidsHtml}</div>
     <p class="muted">Téléphone : ${esc(p.phone)}</p>
@@ -3839,6 +3851,19 @@ window.portalExportGescoReconciliationCsv=portalExportGescoReconciliationCsv;
 window.portalReconcileAllGescoLinks=portalReconcileAllGescoLinks;
 window.portalCheckGescoLink=portalCheckGescoLink;
 
+var gescoParentFilter = "all";
+function gescoChildLinkStatus(parentId, childIndex){
+  var details=Array.isArray(state.gescoLinkDetails)?state.gescoLinkDetails:[];
+  var item=details.find(function(x){return String(x.parentId)===String(parentId)&&x.childIndex===childIndex;});
+  return item&&["verified","mismatch","unchecked","unlinked"].includes(item.status)?item.status:"unchecked";
+}
+function setGescoParentFilter(filter){
+  gescoParentFilter=["all","verified","mismatch","unchecked","unlinked"].includes(filter)?filter:"all";
+  document.querySelectorAll("[data-gesco-filter]").forEach(function(button){
+    button.setAttribute("aria-pressed",String(button.dataset.gescoFilter===gescoParentFilter));
+  });
+  filterParents();
+}
 function filterParents(){
   let q = (document.getElementById("parentSearch")?.value || "").toLowerCase();
   document.querySelectorAll("[data-parent]").forEach(el => {
@@ -3846,7 +3871,8 @@ function filterParents(){
     if (!p) return;
     let kidsStr = (p.children || []).map(function(c){ return c.name + " " + c.className; }).join(" ");
     let hay = (p.name + " " + (p.student||"") + " " + (p.className||"") + " " + p.phone + " " + kidsStr).toLowerCase();
-    el.style.display = !q || hay.includes(q) ? "" : "none";
+    let statusMatch=gescoParentFilter==="all" || String(el.dataset.gescoStatus||"").split(" ").includes(gescoParentFilter);
+    el.style.display = (!q || hay.includes(q)) && statusMatch ? "" : "none";
   });
 }
 
