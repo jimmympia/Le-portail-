@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 function harness() {
   const listeners = new Map();
-  const calls = { match: [], put: [], fetch: [] };
+  const calls = { match: [], put: [], fetch: [], deleted: [] };
   const cachedResponse = { source: 'cache' };
   let offline = false;
   const cache = {
@@ -15,8 +15,8 @@ function harness() {
   };
   const caches = {
     open: async () => cache,
-    keys: async () => ['old-cache'],
-    delete: async () => true,
+    keys: async () => ['portail-parents-old', 'unrelated-app-cache', 'portail-parents-2-3-132'],
+    delete: async key => { calls.deleted.push(key); return true; },
     match: async key => { calls.match.push(String(key)); return cachedResponse; },
   };
   const self = {
@@ -83,3 +83,5 @@ test('la navigation utilise le réseau puis retombe sur la coque hors ligne', as
   assert.equal(await offline.response, h.cachedResponse);
   assert.deepEqual(h.calls.match, ['./index.html']);
 });
+
+test('activation supprime les anciennes coques sans toucher aux caches tiers', async () => {\n  const h = harness();\n  await h.listeners.get('activate')({ waitUntil(promise) { this.promise = promise; } }).promise;\n  assert.deepEqual(h.calls.deleted, ['portail-parents-old']);\n});\n
