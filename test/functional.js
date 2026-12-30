@@ -120,6 +120,12 @@ async function request(path, method, body, token) {
     const afterUnlinkView = await request('/api/sync', 'POST', { baseRevision: uncheckedParentView.revision, state: {} }, parent);
     assert.deepEqual(afterUnlinkView.state.grades, [],
       'un retrait du lien invalide immédiatement une ancienne vérification positive');
+    const staleBulletinRequest = await request('/api/sync', 'POST', {
+      baseRevision: afterUnlinkView.revision,
+      state: { bulletinRequests: [{ id: 'stale-link-request', parentId: 101, className: '6e', sequence: '1', status: 'requested' }] }
+    }, parent);
+    assert.ok(!staleBulletinRequest.state.bulletinRequests.some(item => item.id === 'stale-link-request'),
+      'un parent ne peut pas demander un bulletin pour un enfant dont le lien GESCO a été retiré');
     _db().state.parentLinkAudit.push({
       id: 'recheck-after-relink', action: 'checked', parentId: '101', childRef: verifiedChildRef,
       studentId: 9001, schoolYearId: 2026, reconciliationStatus: 'verified',
