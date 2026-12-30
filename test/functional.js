@@ -93,6 +93,25 @@ async function request(path, method, body, token) {
     const parent = parentSetup.token;
     const otherParentSetup = await request('/api/auth/setup', 'POST', { username: 'Autre Parent', pin: '8462' });
     const otherParent = otherParentSetup.token;
+    // Les données scolaires locales d'un enfant lié à GESCO restent masquées
+    // tant que le lien exact n'a pas été vérifié positivement par l'administration.
+    _db().state.grades = [
+      { id: 'gesco-gated-verified', student: 'Élève Test', className: '6e', score: 15 },
+      { id: 'gesco-gated-unchecked', student: 'Autre Élève', className: '5e', score: 12 }
+    ];
+    const firstParent = _db().state.parents.find(item => String(item.id) === '101');
+    _db().state.parentLinkAudit = [{
+      id: 'verified-9001', action: 'checked', parentId: '101',
+      childRef: '101:' + require('node:crypto').createHash('sha256').update('eleve test|6e|0').digest('hex').slice(0, 20),
+      studentId: 9001, schoolYearId: 2026, reconciliationStatus: 'verified',
+      at: new Date().toISOString()
+    }];
+    const verifiedParentView = await request('/api/sync', 'POST', { baseRevision: _db().revision, state: {} }, parent);
+    assert.deepEqual(verifiedParentView.state.grades.map(item => item.id), ['gesco-gated-verified'],
+      'un parent ne reçoit les notes que de son enfant lié et vérifié');
+    const uncheckedParentView = await request('/api/sync', 'POST', { baseRevision: verifiedParentView.revision, state: {} }, otherParent);
+    assert.deepEqual(uncheckedParentView.state.grades, [],
+      'un rattachement GESCO non vérifié ne donne pas accès aux notes locales');
     // Un endpoint push ne doit être rattaché qu’à un seul compte ; un compte garde au plus cinq appareils.
     const pushCrypto = require('node:crypto');
     const pushSubscription = (n) => {
