@@ -272,6 +272,22 @@ function parentLinkSnapshot(parents) {
   }
   return links;
 }
+function parentLinkChildRef(parent, childIndex) {
+  if (!parent || !Array.isArray(parent.children) || !Number.isSafeInteger(childIndex) ||
+      childIndex < 0 || childIndex >= parent.children.length) return null;
+  const child = parent.children[childIndex];
+  if (!isObj(child)) return null;
+  const identity = norm(child.name) + '|' + norm(child.className || child.classe || child.class);
+  if (!identity.replace('|', '')) return null;
+  let occurrence = 0;
+  for (let i = 0; i < childIndex; i++) {
+    const previous = parent.children[i];
+    if (!isObj(previous)) continue;
+    const previousIdentity = norm(previous.name) + '|' + norm(previous.className || previous.classe || previous.class);
+    if (previousIdentity === identity) occurrence++;
+  }
+  return String(parent.id) + ':' + sha256(identity + '|' + occurrence).slice(0, 20);
+}
 function appendParentLinkAudit(action, link, previous, ctx) {
   if (!Array.isArray(db.state.parentLinkAudit)) db.state.parentLinkAudit = [];
   db.state.parentLinkAudit.push({
@@ -1064,7 +1080,7 @@ async function route(req, res, url, body, ip) {
     if (!Array.isArray(db.state.parentLinkAudit)) db.state.parentLinkAudit = [];
     db.state.parentLinkAudit.push({
       id: crypto.randomUUID(), action: 'admin-corrected', parentId,
-      childRef: parentLinkSnapshot([parent]).values().next().value?.childRef || null,
+      childRef: parentLinkChildRef(parent, childIndex),
       previousStudentId, previousSchoolYearId, studentId, schoolYearId,
       actorRole: acc.role, actorId: String(acc.refId), at: new Date().toISOString()
     });
