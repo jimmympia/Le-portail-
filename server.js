@@ -1323,9 +1323,12 @@ async function route(req, res, url, body, ip) {
     need(Number.isInteger(sequenceNumber) && sequenceNumber >= 1 && sequenceNumber <= 6, 400, 'Numéro de séquence invalide');
 
     need(Number.isSafeInteger(Number(studentId)) && Number(studentId) > 0, 400, 'Identifiant élève invalide');
-    const child = ctx.me.children.find(item => item && typeof item === 'object' &&
-      String(item.gescoStudentId || '') === studentId);
-    need(child, 403, 'Cet élève n’est pas associé à votre compte parent dans GESCO');
+    const childIndex = ctx.me.children.findIndex((item, index) =>
+      item && typeof item === 'object' &&
+      String(item.gescoStudentId || '') === studentId &&
+      parentChildEligible(ctx.me, item, index));
+    need(childIndex >= 0, 403, 'Le rattachement GESCO de cet élève n’est pas vérifié pour votre compte parent');
+    const child = ctx.me.children[childIndex];
     need(Number.isSafeInteger(child.gescoSchoolYearId) && child.gescoSchoolYearId > 0,
       403, 'Année scolaire GESCO invalide pour cet élève');
 
@@ -1396,9 +1399,12 @@ async function route(req, res, url, body, ip) {
     const resource = gescoParentDataMatch[2];
     need(/^\d+$/.test(studentId) && Number(studentId) > 0, 400, 'Identifiant élève invalide');
     need(Number.isSafeInteger(Number(studentId)) && Number(studentId) > 0, 400, 'Identifiant élève invalide');
-    const child = ctx.me.children.find(item => item && typeof item === 'object' &&
-      String(item.gescoStudentId || '') === studentId);
-    need(child, 403, 'Cet élève n’est pas associé à votre compte parent dans GESCO');
+    const childIndex = ctx.me.children.findIndex((item, index) =>
+      item && typeof item === 'object' &&
+      String(item.gescoStudentId || '') === studentId &&
+      parentChildEligible(ctx.me, item, index));
+    need(childIndex >= 0, 403, 'Le rattachement GESCO de cet élève n’est pas vérifié pour votre compte parent');
+    const child = ctx.me.children[childIndex];
     need(Number.isSafeInteger(child.gescoSchoolYearId) && child.gescoSchoolYearId > 0,
       403, 'Année scolaire GESCO invalide pour cet élève');
 
