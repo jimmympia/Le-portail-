@@ -452,6 +452,14 @@ async function request(path, method, body, token) {
       assert.equal(parentDeniedCheck.status, 403, 'un parent ne peut pas lancer la réconciliation');
       const adminMismatch = await request('/api/admin/gesco-links/check', 'POST', { parentId: '101', childIndex: 0 }, admin);
       assert.equal(adminMismatch.status, 'mismatch', 'un écart GESCO est détecté sans modifier le lien');
+      assert.equal(adminMismatch.reason, 'year_changed',
+        'un changement d’année scolaire est identifié précisément');
+      assert.equal(adminMismatch.reasonLabel, 'Changement d’année scolaire détecté');
+      const mismatchAudit = _db().state.parentLinkAudit.find(item =>
+        item.action === 'checked' && item.parentId === '101' && item.reconciliationStatus === 'mismatch');
+      assert.equal(mismatchAudit.reconciliationReason, 'year_changed',
+        'le motif du changement d’année est conservé dans le journal');
+      assert.equal(mismatchAudit.currentSchoolYearId, 2028);
       assert.equal(reconciliationCalls, 2, 'seule l’administration déclenche les vérifications GESCO');
       const unchangedLink = _db().state.parents.find(item => String(item.id) === '101').children[0];
       assert.equal(unchangedLink.gescoStudentId, 9003, 'la réconciliation ne modifie pas le lien élève');
