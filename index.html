@@ -28,8 +28,9 @@
         return value;
       }catch(e){
         var backupKey=key+'.corrupt.'+Date.now();
-        try{storage.setItem(backupKey,raw);}catch(backupError){}
-        failure=new Error('La file hors ligne est illisible. Copie de récupération : '+backupKey+'. Aucune donnée n’a été remplacée.');
+        var backupSaved=false;
+        try{storage.setItem(backupKey,raw);backupSaved=true;}catch(backupError){}
+        failure=new Error('La file hors ligne est illisible. '+(backupSaved?'Copie de récupération créée : ':'Le contenu original reste dans sa clé ; copie non garantie : ')+backupKey+'. Aucune donnée n’a été remplacée.');
         throw failure;
       }
     }
@@ -8186,7 +8187,7 @@ window.__ppServerReady = (function(){
  window.__ppRecordBulletinEvent=function(type,data){
    var result=null;
    try{if(typeof priorRecord==='function')result=priorRecord(type,data);}catch(e){}
-   try{queueEvent(type,data);}catch(e){console.warn('File attente bulletin',e);}
+   try{queueEvent(type,data);}catch(e){console.warn('File attente bulletin',e);if(typeof toast==='function')toast('Événement bulletin non enregistré : stockage local indisponible.');}
    return result;
  };
  // Conserve les opérations en attente si le serveur est indisponible ou refuse la synchronisation.

@@ -25,6 +25,13 @@ test('préserve le JSON corrompu et bloque toute écriture destructive',()=>{
 test('signale le quota sans confirmer la nouvelle opération',()=>{
  const h=harness({},true);assert.throws(()=>h.api.enqueue('message',{id:7}),/quota dépassé/);assert.equal(h.data.has('queue'),false);
 });
+test('la file des événements de bulletins ne tronque plus les éléments anciens',()=>{
+ const start=html.indexOf('<script id="pp23108-outbox-bulletins">');
+ const end=html.indexOf('</script>',start);
+ const source=html.slice(start,end);
+ assert.ok(start>=0);assert.match(source,/q\.push\(item\)/);
+ assert.doesNotMatch(source,/q\.length\s*>\s*300|q\.splice\(0/);
+});
 test('une file vide n’est créée que si aucune donnée antérieure n’existe',()=>{
  const h=harness();assert.deepEqual(h.api.load(),[]);h.api.enqueue('message',{id:1});assert.equal(h.api.load().length,1);
 });
