@@ -84,4 +84,4 @@ test('la navigation utilise le réseau puis retombe sur la coque hors ligne', as
   assert.deepEqual(h.calls.match, ['./index.html']);
 });
 
-test('activation supprime les anciennes coques sans toucher aux caches tiers', async () => {\n  const h = harness();\n  await h.listeners.get('activate')({ waitUntil(promise) { this.promise = promise; } }).promise;\n  assert.deepEqual(h.calls.deleted, ['portail-parents-old']);\n});\n
+test('activation supprime les anciennes coques sans toucher aux caches tiers', async () => {\n  const h = harness();\n  const event = { waitUntil(promise) { this.promise = promise; } };\n  h.listeners.get('activate')(event);\n  await event.promise;\n  assert.deepEqual(h.calls.deleted, ['portail-parents-old']);\n});\n
