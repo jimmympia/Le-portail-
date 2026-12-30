@@ -3947,7 +3947,7 @@ function collectChildren(){
       if (gescoStudentId && gescoIds[i].dataset.verified === "true") {
         var yearField = document.querySelectorAll(".child-gesco-year-id")[i];
         var yearId = yearField && /^\d+$/.test(yearField.value.trim()) ? Number(yearField.value.trim()) : NaN;
-        var studentId = /^\\d+$/.test(gescoStudentId) ? Number(gescoStudentId) : NaN;
+        var studentId = /^\d+$/.test(gescoStudentId) ? Number(gescoStudentId) : NaN;
         if (Number.isSafeInteger(studentId) && studentId > 0 && Number.isSafeInteger(yearId) && yearId > 0) {
           child.gescoStudentId = studentId;
           child.gescoSchoolYearId = yearId;
