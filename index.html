@@ -3855,7 +3855,10 @@ var gescoParentFilter = "all";
 function gescoChildLinkStatus(parentId, childIndex){
   var details=Array.isArray(state.gescoLinkDetails)?state.gescoLinkDetails:[];
   var item=details.find(function(x){return String(x.parentId)===String(parentId)&&x.childIndex===childIndex;});
-  return item&&["verified","mismatch","unchecked","unlinked"].includes(item.status)?item.status:"unchecked";
+  if(item&&["verified","mismatch","unchecked","unlinked"].includes(item.status))return item.status;
+  var parent=(state.parents||[]).find(function(x){return String(x.id)===String(parentId);});
+  var child=parent&&Array.isArray(parent.children)&&parent.children[childIndex];
+  return child&&Number.isSafeInteger(child.gescoStudentId)&&child.gescoStudentId>0&&Number.isSafeInteger(child.gescoSchoolYearId)&&child.gescoSchoolYearId>0?"unchecked":"unlinked";
 }
 function setGescoParentFilter(filter){
   gescoParentFilter=["all","verified","mismatch","unchecked","unlinked"].includes(filter)?filter:"all";
