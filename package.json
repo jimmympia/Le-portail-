@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/login-attempts.test.js && node test/store-rate-limit.js && node test/service-worker.test.js && node test/gesco-association.test.js && node test/gesco-redirect.test.js && node test/gesco-https.test.js && node test/push.test.js && node test/functional.js && node test/sync-reconcile.test.js"
+    "test": "node test/login-attempts.test.js && node test/store-rate-limit.js && node test/service-worker.test.js && node test/gesco-association.test.js && node test/gesco-redirect.test.js && node test/gesco-https.test.js && node test/push.test.js && node test/functional.js && node test/sync-reconcile.test.js && node test/outbox-storage.test.js"
   },
   "engines": {
     "node": ">=18"

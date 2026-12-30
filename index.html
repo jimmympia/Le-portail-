@@ -12,6 +12,51 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Portail Parents">
 <script>if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
+<script id="pp-outbox-storage">
+(function(root){
+  'use strict';
+  function create(storage,key){
+    var failure=null;
+    function load(){
+      if(failure) throw failure;
+      var raw;
+      try{raw=storage.getItem(key);}catch(e){failure=new Error('Lecture de la file hors ligne impossible : '+(e.message||e));throw failure;}
+      if(raw==null||raw==='')return [];
+      try{
+        var value=JSON.parse(raw);
+        if(!Array.isArray(value))throw new Error('La file enregistrée n’est pas un tableau.');
+        return value;
+      }catch(e){
+        var backupKey=key+'.corrupt.'+Date.now();
+        var backupSaved=false;
+        try{storage.setItem(backupKey,raw);backupSaved=true;}catch(backupError){}
+        failure=new Error('La file hors ligne est illisible. '+(backupSaved?'Copie de récupération créée : ':'Le contenu original reste dans sa clé ; copie non garantie : ')+backupKey+'. Aucune donnée n’a été remplacée.');
+        throw failure;
+      }
+    }
+    function save(items){
+      if(failure)throw failure;
+      if(!Array.isArray(items))throw new Error('Format de file hors ligne invalide.');
+      var serialized=JSON.stringify(items);
+      try{
+        storage.setItem(key,serialized);
+        if(storage.getItem(key)!==serialized)throw new Error('Vérification de sauvegarde échouée.');
+        return true;
+      }catch(e){throw new Error('Sauvegarde de la file hors ligne impossible : '+(e.message||e));}
+    }
+    function enqueue(type,payload){
+      var items=load();
+      var item={id:'ob-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),type:type,payload:payload||{},createdAt:new Date().toISOString(),tries:0,status:'pending',lastError:''};
+      items.push(item);
+      save(items);
+      return item;
+    }
+    return {load:load,save:save,enqueue:enqueue};
+  }
+  root.PPOutboxStorage={create:create};
+})(window);
+</script>
+
 <script id="pp-sync-reconcile">
 (function (root) {
   'use strict';
@@ -8134,15 +8179,15 @@ window.__ppServerReady = (function(){
    var q=ensureQueue(); if(typeof state==='undefined'||!state)return null;
    var d=data||{};
    var item={id:'bulletin-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),type:type,date:new Date().toISOString(),status:'pending',className:d.className||'',sequence:d.sequence||'',requestId:d.requestId||null,bulletinId:d.bulletinId||null,parentId:d.parentId||null,teacherId:d.teacherId||null};
-   q.push(item); if(q.length>300)q.splice(0,q.length-300);
-   try{if(typeof save==='function')save(false);}catch(e){}
+   q.push(item);
+   try{if(typeof save!=='function'||save(false)===false)throw new Error('Stockage local indisponible');}catch(e){q.pop();console.error('Événement bulletin non sauvegardé',e);throw e;}
    return item;
  }
  var priorRecord=window.__ppRecordBulletinEvent;
  window.__ppRecordBulletinEvent=function(type,data){
    var result=null;
    try{if(typeof priorRecord==='function')result=priorRecord(type,data);}catch(e){}
-   try{queueEvent(type,data);}catch(e){console.warn('File attente bulletin',e);}
+   try{queueEvent(type,data);}catch(e){console.warn('File attente bulletin',e);if(typeof toast==='function')toast('Événement bulletin non enregistré : stockage local indisponible.');}
    return result;
  };
  // Conserve les opérations en attente si le serveur est indisponible ou refuse la synchronisation.
@@ -9428,7 +9473,7 @@ window.__ppServerReady = (function(){
 <script id="pp23117-sprint3">
 (function(){
   'use strict';
-  window.GESCO_VERSION = '2.3.117';
+  window.GESCO_VERSION = '2.3.119';
   var OUTBOX_KEY = 'gesco_outbox_v1';
   var AUTOBACKUP_KEY = 'gesco_autobackup_v1';
 
@@ -9445,35 +9490,20 @@ window.__ppServerReady = (function(){
   }
 
   /* ========== File d’attente hors ligne ========== */
+  var outboxStorage = window.PPOutboxStorage.create(localStorage, OUTBOX_KEY);
   function loadOutbox(){
-    try {
-      var raw = localStorage.getItem(OUTBOX_KEY);
-      var arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? arr : [];
-    } catch (e) { return []; }
+    try { delete window.PP_OUTBOX_ERROR; return outboxStorage.load(); }
+    catch(e){ window.PP_OUTBOX_ERROR=e.message||'File hors ligne illisible'; console.error(window.PP_OUTBOX_ERROR); return []; }
   }
-  function saveOutbox(arr){
-    try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(arr.slice(-200))); } catch (e) { console.warn('outbox full', e); }
-  }
+  function saveOutbox(arr){ return outboxStorage.save(arr); }
   function enqueue(type, payload){
-    var q = loadOutbox();
-    var item = {
-      id: 'ob-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
-      type: type,
-      payload: payload || {},
-      createdAt: new Date().toISOString(),
-      tries: 0,
-      status: 'pending',
-      lastError: ''
-    };
-    q.push(item);
-    saveOutbox(q);
+    var item = outboxStorage.enqueue(type, payload);
     if (typeof markLocalChange === 'function') markLocalChange();
     return item;
   }
   window.PP_OUTBOX = { load: loadOutbox, enqueue: enqueue, flush: flushOutbox };
 
-  async function flushOutbox(silent){
+  async function flushOutboxRun(silent){
     if (!apiOn()) {
       if (!silent) toast('Configurez le serveur central dans Profil pour synchroniser.');
       return { ok: 0, fail: 0, skipped: true };
@@ -9491,17 +9521,18 @@ window.__ppServerReady = (function(){
       try {
         if (item.type === 'message' && item.payload && item.payload.id != null) {
           var msg = (state.messages || []).find(function(m){ return String(m.id) === String(item.payload.id); });
-          if (msg && typeof publishMessageToServer === 'function') {
-            var published = await publishMessageToServer(msg);
-            if (!published) throw new Error('Publication message refusée');
-            msg.deliveryStatus = 'sent';
-            msg.sentAt = typeof nowStr === 'function' ? nowStr() : new Date().toISOString();
-          }
+          if (!msg) throw new Error('Message local introuvable : opération conservée');
+          if (typeof publishMessageToServer !== 'function') throw new Error('Service de publication indisponible');
+          var published = await publishMessageToServer(msg);
+          if (!published) throw new Error('Publication message refusée');
+          msg.deliveryStatus = 'sent';
+          msg.sentAt = typeof nowStr === 'function' ? nowStr() : new Date().toISOString();
         } else if (item.type === 'sync') {
-          if (typeof syncWithServer === 'function') {
-            var sOk = await syncWithServer(true);
-            if (!sOk) throw new Error('Sync serveur échouée');
-          }
+          if (typeof syncWithServer !== 'function') throw new Error('Service de synchronisation indisponible');
+          var sOk = await syncWithServer(true);
+          if (!sOk) throw new Error('Sync serveur échouée');
+        } else {
+          throw new Error('Type d’opération inconnu : opération conservée');
         }
         item.status = 'synced';
         item.syncedAt = new Date().toISOString();
@@ -9517,6 +9548,17 @@ window.__ppServerReady = (function(){
     if (typeof save === 'function') save(false);
     if (!silent) toast('File d’attente : ' + ok + ' OK, ' + fail + ' échec(s)');
     return { ok: ok, fail: fail };
+  }
+
+  var outboxFlushPromise = null;
+  function flushOutbox(silent){
+    if(outboxFlushPromise) return outboxFlushPromise;
+    outboxFlushPromise = flushOutboxRun(silent).catch(function(e){
+      console.error('File hors ligne non modifiée',e);
+      if(!silent) toast('La file hors ligne n’a pas pu être enregistrée. Les opérations restent à récupérer.');
+      return {ok:0,fail:1,storageError:true};
+    });
+    return outboxFlushPromise.finally(function(){ outboxFlushPromise = null; });
   }
 
   // Enqueue messages marked queued when offline
@@ -9545,7 +9587,7 @@ window.__ppServerReady = (function(){
   function buildBackupPayload(){
     return {
       app: 'Portail_Parents',
-      version: '2.3.117',
+      version: '2.3.119',
       exportedAt: new Date().toISOString(),
       deviceId: (state.api && state.api.deviceId) || null,
       counts: {
@@ -9701,6 +9743,7 @@ window.__ppServerReady = (function(){
       + '<button type="button" class="btn secondary" onclick="importFullBackup()">⬆ Restaurer depuis un fichier</button> '
       + '<button type="button" class="btn secondary" onclick="restoreAutoBackup()">Récupérer la sauvegarde auto du navigateur</button>'
       + '</div>'
+      + (window.PP_OUTBOX_ERROR ? '<div class="panel" style="margin-top:12px;border:1px solid #b91c1c;color:#b91c1c"><b>Attention : file hors ligne illisible</b><p>' + escH(window.PP_OUTBOX_ERROR) + '</p>Le contenu original a été préservé. Récupérez la copie de secours avant toute réinitialisation.</div>' : '')
       + '<div class="panel" style="margin-top:12px"><h3>File d’attente (20 dernières)</h3><div class="list">'
       + (q.slice().reverse().slice(0, 20).map(function(x){
           return '<div class="item"><b>' + escH(x.status) + ' — ' + escH(x.type) + '</b>'
@@ -9823,7 +9866,7 @@ window.__ppServerReady = (function(){
 
   try {
     var title = document.querySelector('title');
-    if (title) title.textContent = 'Portail Parents — V2.3.117';
+    if (title) title.textContent = 'Portail Parents — V2.3.119';
   } catch (e) {}
 })();
 </script>
