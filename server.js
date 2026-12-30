@@ -993,6 +993,87 @@ async function route(req, res, url, body, ip) {
   }
 
 
+  if (p === '/api/admin/gesco-links/repair' && m === 'POST') {
+    need(acc.role === 'admin', 403, 'Accès administrateur requis');
+    need(body && body.confirmation === 'CORRIGER LE RATTACHEMENT', 400,
+      'Confirmation explicite requise : CORRIGER LE RATTACHEMENT');
+    const parentId = String(body.parentId || '');
+    const childIndex = body.childIndex;
+    const studentId = body.studentId;
+    const schoolYearId = body.schoolYearId;
+    need(parentId.length > 0 && parentId.length <= 128 &&
+      Number.isSafeInteger(childIndex) && childIndex >= 0 && childIndex <= 100 &&
+      Number.isSafeInteger(studentId) && studentId > 0 &&
+      Number.isSafeInteger(schoolYearId) && schoolYearId > 0,
+      400, 'Parent, enfant, élève GESCO ou année invalide');
+    const parent = (db.state.parents || []).find(item => String(item.id) === parentId);
+    need(parent && Array.isArray(parent.children) && isObj(parent.children[childIndex]),
+      404, 'Parent ou enfant introuvable');
+    const child = parent.children[childIndex];
+    need(child.gescoStudentId !== studentId || child.gescoSchoolYearId !== schoolYearId,
+      409, 'Ce rattachement est déjà enregistré');
+
+    const gescoBaseUrl = String(process.env.GESCO_API_URL || '').trim();
+    const sharedSecret = String(process.env.PORTAL_GESCO_SHARED_SECRET || '');
+    need(gescoBaseUrl, 503, 'Connexion à GESCO non configurée');
+    need(Buffer.byteLength(sharedSecret, 'utf8') >= 32, 503, 'Secret de connexion à GESCO non configuré');
+    let endpoint;
+    try {
+      endpoint = new URL('/api/integrations/portal/students/' + studentId + '/link-status', gescoBaseUrl);
+      need(endpoint.protocol === 'https:' || (endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)), 503, 'GESCO doit utiliser HTTPS hors développement local');
+      need(!endpoint.username && !endpoint.password, 503, 'Adresse de GESCO invalide');
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      throw new HttpError(503, 'Adresse de GESCO invalide');
+    }
+    endpoint.searchParams.set('schoolYearId', String(schoolYearId));
+    const issuedAt = Math.floor(Date.now() / 1000);
+    const claims = {
+      iss: 'le-portail', aud: 'gesco', sub: String(acc.refId),
+      student_id: studentId, school_year_id: schoolYearId,
+      scope: 'student-link:status:read', jti: crypto.randomUUID(),
+      iat: issuedAt, exp: issuedAt + 90
+    };
+    const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const unsigned = encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode(claims);
+    const assertion = unsigned + '.' + crypto.createHmac('sha256', sharedSecret).update(unsigned).digest('base64url');
+    let upstream;
+    try {
+      upstream = await fetch(endpoint, { method: 'GET',
+        headers: { authorization: 'Bearer ' + assertion },
+        signal: AbortSignal.timeout(7000),
+        redirect: 'manual' });
+    } catch { throw new HttpError(502, 'GESCO est momentanément inaccessible'); }
+    if (upstream.status === 404) throw new HttpError(404, 'Élève ou inscription GESCO introuvable');
+    if (!upstream.ok) {
+      if (upstream.status === 401 || upstream.status === 503) throw new HttpError(503, 'La connexion sécurisée avec GESCO doit être vérifiée');
+      throw new HttpError(502, 'La vérification du nouvel élève GESCO a échoué');
+    }
+    let payload;
+    try { payload = await upstream.json(); }
+    catch { throw new HttpError(502, 'Réponse GESCO invalide'); }
+    need(payload && payload.studentId === studentId && payload.checkedSchoolYearId === schoolYearId &&
+      payload.studentActive === true && payload.linkedEnrollmentExists === true &&
+      payload.matchesCurrentActiveEnrollment === true,
+      409, 'Le nouvel élève doit être actif et correspondre à une inscription GESCO actuelle. Aucun changement effectué.');
+
+    const previousStudentId = child.gescoStudentId == null ? null : child.gescoStudentId;
+    const previousSchoolYearId = child.gescoSchoolYearId == null ? null : child.gescoSchoolYearId;
+    child.gescoStudentId = studentId;
+    child.gescoSchoolYearId = schoolYearId;
+    if (!Array.isArray(db.state.parentLinkAudit)) db.state.parentLinkAudit = [];
+    db.state.parentLinkAudit.push({
+      id: crypto.randomUUID(), action: 'admin-corrected', parentId,
+      childRef: parentLinkSnapshot([parent]).values().next().value?.childRef || null,
+      previousStudentId, previousSchoolYearId, studentId, schoolYearId,
+      actorRole: acc.role, actorId: String(acc.refId), at: new Date().toISOString()
+    });
+    if (db.state.parentLinkAudit.length > 50000) db.state.parentLinkAudit.splice(0, db.state.parentLinkAudit.length - 50000);
+    persist();
+    return { ok: true, studentId, schoolYearId, previousStudentId, previousSchoolYearId,
+      message: 'Rattachement corrigé après confirmation et vérification auprès de GESCO.' };
+  }
+
   if (p === '/api/admin/gesco-links/check' && m === 'POST') {
     need(acc.role === 'admin', 403, 'Accès administrateur requis');
     const parentId = String(body && body.parentId || '');
