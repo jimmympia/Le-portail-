@@ -37,10 +37,10 @@ test('le module IndexedDB prévoit migration, restauration et copie durable',()=
  const end=html.indexOf('</script>',start);
  const source=start>=0&&end>start?[html.slice(start,end)]:null;
  assert.ok(source,'le gestionnaire IndexedDB est intégré');
- assert.match(source[1],/migration-localStorage/);
- assert.match(source[1],/restored/);
- assert.match(source[1],/transaction\(STORE,'readwrite'\)/);
- assert.match(source[1],/updatedAt/);
+ assert.match(source[0],/migration-localStorage/);
+ assert.match(source[0],/restored/);
+ assert.match(source[0],/transaction\(STORE,'readwrite'\)/);
+ assert.match(source[0],/updatedAt/);
 });
 test('le stockage local existant reste le repli en cas de panne IndexedDB',()=>{
  assert.match(html,/Opération conservée dans localStorage, IndexedDB en erreur/);
