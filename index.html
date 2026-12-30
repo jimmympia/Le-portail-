@@ -9742,6 +9742,7 @@ window.__ppServerReady = (function(){
       + '<button type="button" class="btn secondary" onclick="importFullBackup()">⬆ Restaurer depuis un fichier</button> '
       + '<button type="button" class="btn secondary" onclick="restoreAutoBackup()">Récupérer la sauvegarde auto du navigateur</button>'
       + '</div>'
+      + (window.PP_OUTBOX_ERROR ? '<div class="panel" style="margin-top:12px;border:1px solid #b91c1c;color:#b91c1c"><b>Attention : file hors ligne illisible</b><p>' + escH(window.PP_OUTBOX_ERROR) + '</p>Le contenu original a été préservé. Récupérez la copie de secours avant toute réinitialisation.</div>' : '')
       + '<div class="panel" style="margin-top:12px"><h3>File d’attente (20 dernières)</h3><div class="list">'
       + (q.slice().reverse().slice(0, 20).map(function(x){
           return '<div class="item"><b>' + escH(x.status) + ' — ' + escH(x.type) + '</b>'
