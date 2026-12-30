@@ -289,11 +289,10 @@ function parentLinkChildRef(parent, childIndex) {
   return String(parent.id) + ':' + sha256(identity + '|' + occurrence).slice(0, 20);
 }
 function buildGescoLinkSummary(parents, audit) {
-  const latestChecks = new Map();
+  const latestLinkEvents = new Map();
   for (const event of Array.isArray(audit) ? audit : []) {
-    if (!event || event.action !== 'checked' || !event.childRef) continue;
-    const previous = latestChecks.get(event.childRef);
-    if (!previous || String(event.at || '') >= String(previous.at || '')) latestChecks.set(event.childRef, event);
+    if (!event || !event.childRef) continue;
+    latestLinkEvents.set(event.childRef, event);
   }
   const summary = { parents: 0, children: 0, linked: 0, unlinked: 0, verified: 0, mismatch: 0, unchecked: 0 };
   for (const parent of Array.isArray(parents) ? parents : []) {
@@ -338,7 +337,7 @@ function buildGescoLinkDetails(parents, audit) {
       let checkedAt = null;
       if (linked) {
         const childRef = parentLinkChildRef(parent, childIndex);
-        const check = childRef && latestChecks.get(childRef);
+        const check = childRef && latestLinkEvents.get(childRef);
         if (check && String(check.studentId) === String(child.gescoStudentId) && Number(check.schoolYearId) === child.gescoSchoolYearId) {
           status = check.reconciliationStatus === 'verified' || check.reconciliationStatus === 'mismatch' ? check.reconciliationStatus : 'unchecked';
           checkedAt = check.at || null;
@@ -600,7 +599,7 @@ function viewFor(ctx) {
       if (!Number.isSafeInteger(child.gescoStudentId) || child.gescoStudentId <= 0 ||
           !Number.isSafeInteger(child.gescoSchoolYearId) || child.gescoSchoolYearId <= 0) return false;
       const childRef = parentLinkChildRef(p, index);
-      const check = childRef && latestChecks.get(childRef);
+      const check = childRef && latestLinkEvents.get(childRef);
       return !!check && check.reconciliationStatus === 'verified' &&
         String(check.studentId) === String(child.gescoStudentId) &&
         Number(check.schoolYearId) === child.gescoSchoolYearId;
