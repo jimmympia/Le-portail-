@@ -55,6 +55,9 @@ Un seul service qui fait deux choses : il **héberge l'application** (dossier `p
 - Qui est prévenu : le destinataire d'un **message**, tous les parents et enseignants pour une **annonce**, le parent d'un élève pour une **absence**. Le texte reste discret (« De Parent A ») : ni le contenu des messages ni le nom de l'enfant n'apparaissent sur l'écran verrouillé.
 - **Android / APK** : fonctionne directement. **iPhone** : il faut d'abord ajouter l'application à l'écran d'accueil (Partager → Sur l'écran d'accueil), iOS 16.4 ou plus récent.
 - Un téléphone qui se déconnecte est désabonné ; un abonnement expiré est supprimé automatiquement.
+- Chaque compte conserve au maximum **5 appareils**. Un même endpoint de navigateur ne peut être associé qu'à un seul compte : à la connexion d'un autre compte sur ce téléphone, l'abonnement est transféré.
+- Les endpoints refusés définitivement par le service push (HTTP **404/410**) sont retirés automatiquement. La suppression d'un compte provisionné efface aussi ses abonnements.
+- Les endpoints push ne sont acceptés qu'en HTTPS pour les fournisseurs reconnus (Google, Mozilla, Microsoft ou Apple) ; l'option permissive est réservée aux tests.
 - Les clés d'envoi (VAPID) sont créées au premier démarrage et **conservées dans la base** : gardez `DATABASE_URL` (Neon), sinon elles changent à chaque redémarrage de Render et les téléphones doivent se réabonner (l'application le fait seule à la connexion suivante).
 - Variables : `PUSH_ENABLED=false` pour tout désactiver, `VAPID_SUBJECT` (adresse de contact, par défaut `mailto:admin@cst-manjo.cm`).
 
