@@ -320,11 +320,10 @@ function buildGescoLinkSummary(parents, audit) {
 }
 
 function buildGescoLinkDetails(parents, audit) {
-  const latestChecks = new Map();
+  const latestLinkEvents = new Map();
   for (const event of Array.isArray(audit) ? audit : []) {
-    if (!event || event.action !== 'checked' || !event.childRef) continue;
-    const previous = latestChecks.get(event.childRef);
-    if (!previous || String(event.at || '') >= String(previous.at || '')) latestChecks.set(event.childRef, event);
+    if (!event || !event.childRef) continue;
+    latestLinkEvents.set(event.childRef, event);
   }
   const details = [];
   for (const parent of Array.isArray(parents) ? parents : []) {
