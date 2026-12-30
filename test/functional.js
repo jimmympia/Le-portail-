@@ -465,7 +465,7 @@ async function request(path, method, body, token) {
     delete unlinkedParents.find(item => String(item.id) === '101').children[0].gescoStudentId;
     delete unlinkedParents.find(item => String(item.id) === '101').children[0].gescoSchoolYearId;
     const unlinkedSync = await request('/api/sync', 'POST', { baseRevision: parentAuditView.revision, state: { parents: unlinkedParents } }, admin);
-    assert.ok(unlinkedSync.state.parentLinkAudit.some(item => item.parentId === '101' && item.action === 'unlinked' && item.previousStudentId === '9003'), 'le retrait du lien GESCO est audité');
+    assert.ok(unlinkedSync.state.parentLinkAudit.some(item => item.parentId === '101' && item.action === 'unlinked' && item.previousStudentId === '9004'), 'le retrait du lien GESCO corrigé est audité');
     // Le changement de code révoque les autres appareils sans déconnecter l'appareil courant.
     const secondParentLogin = await request('/api/auth/login', 'POST', { username: 'Parent Test', password: '7391' });
     const changedPin = await request('/api/auth/password', 'POST', { currentPassword: '7391', newPassword: '7392' }, parent);
