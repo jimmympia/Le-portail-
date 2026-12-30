@@ -48,11 +48,11 @@ async function request(path, method, body, token) {
     const health = await request('/api/health');
     assert.equal(health.ok, true, 'le contrôle de santé doit confirmer que le serveur est prêt');
     assert.equal(health.service, 'portail-parents-server');
-    assert.match(String(health.version || ''), /^\\d+\\.\\d+\\.\\d+$/, 'la version du service doit être exposée');
+    assert.match(String(health.version || ''), /^[0-9]+[.][0-9]+[.][0-9]+$/, 'la version du service doit être exposée');
 
     const landingResponse = await fetch(base + '/');
     assert.equal(landingResponse.status, 200, 'la racine publique doit servir l’interface');
-    assert.match(landingResponse.headers.get('content-type') || '', /text\\/html/i);
+    assert.ok((landingResponse.headers.get('content-type') || '').includes('text/html'), 'la racine doit servir du HTML');
     const landingHtml = await landingResponse.text();
     assert.match(landingHtml, /<html[^>]*lang=["']fr["']/i, 'l’interface doit déclarer le français');
     assert.match(landingHtml, /<title>Portail Parents/i, 'la page servie doit être le Portail Parents');
