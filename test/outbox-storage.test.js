@@ -32,6 +32,18 @@ test('la file des événements de bulletins ne tronque plus les éléments ancie
  assert.ok(start>=0);assert.match(source,/q\.push\(item\)/);
  assert.doesNotMatch(source,/q\.length\s*>\s*300|q\.splice\(0/);
 });
+test('le module IndexedDB prévoit migration, restauration et copie durable',()=>{
+ const source=html.match(/<script id="pp-outbox-indexeddb">([\\s\\S]*?)<\\/script>/);
+ assert.ok(source,'le gestionnaire IndexedDB est intégré');
+ assert.match(source[1],/migration-localStorage/);
+ assert.match(source[1],/restored/);
+ assert.match(source[1],/transaction\(STORE,'readwrite'\)/);
+ assert.match(source[1],/updatedAt/);
+});
+test('le stockage local existant reste le repli en cas de panne IndexedDB',()=>{
+ assert.match(html,/Opération conservée dans localStorage, IndexedDB en erreur/);
+ assert.match(html,/La file principale reste conservée dans le stockage local du navigateur/);
+});
 test('une file vide n’est créée que si aucune donnée antérieure n’existe',()=>{
  const h=harness();assert.equal(h.api.load().length,0);h.api.enqueue('message',{id:1});assert.equal(h.api.load().length,1);
 });

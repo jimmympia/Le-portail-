@@ -1,5 +1,5 @@
-/* Portail Parents 2.3.134 — coque hors ligne, notifications push, jamais les données privées en cache */
-const CACHE = 'portail-parents-2-3-134';
+/* Portail Parents 2.3.135 — coque hors ligne, notifications push, jamais les données privées en cache */
+const CACHE = 'portail-parents-2-3-135';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 const SHELL_PATHS = new Set(SHELL.map(path => new URL(path, self.location.href).pathname));
 self.addEventListener('install', e => {
