@@ -14,7 +14,7 @@ const SERVICE = 'portail-parents-server';
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_BODY = (Number(process.env.MAX_BODY_MB) || 30) * 1024 * 1024;
 const SESSION_TTL = 12 * 3600;                        // secondes (le client attend 43200)
-const ORIGINS = (process.env.ALLOWED_ORIGINS || '*').split(',').map(s => s.trim()).filter(Boolean);
+const ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
 /* Fichiers de l'application : dossier public/ s'il existe, sinon directement à la racine (liste blanche). */
 const HAS_PUBLIC = fs.existsSync(path.join(__dirname, 'public'));
 const PUBLIC_DIR = HAS_PUBLIC ? path.join(__dirname, 'public') : __dirname;
