@@ -172,6 +172,7 @@ async function request(path, method, body, token) {
     assert.equal(deniedSiblingAttachment.status, 404,
       'un enfant non vérifié ne permet pas de récupérer le justificatif même si un frère/une sœur de la même classe est vérifié');
     parentWithSibling.children.pop(); // le scénario de fratrie reste isolé des tests suivants
+    _db().state.parentLinkAudit = _db().state.parentLinkAudit.filter(item => item.id !== 'sibling-unchecked');
     // Un endpoint push ne doit être rattaché qu’à un seul compte ; un compte garde au plus cinq appareils.
     const pushCrypto = require('node:crypto');
     const pushSubscription = (n) => {
