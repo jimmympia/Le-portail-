@@ -134,6 +134,36 @@ async function request(path, method, body, token) {
     const afterRecheckView = await request('/api/sync', 'POST', { baseRevision: afterUnlinkView.revision, state: {} }, parent);
     assert.deepEqual(afterRecheckView.state.grades.map(item => item.id), ['gesco-gated-verified'],
       'seule une nouvelle vérification positive rétablit l’accès après rattachement');
+
+    // Un enfant non vérifié ne doit pas recevoir de notification/accès justificatif,
+    // même si son frère ou sa sœur vérifié(e) est dans la même classe.
+    const parentWithSibling = _db().state.parents.find(item => String(item.id) === '101');
+    parentWithSibling.children.push({
+      name: 'Second Élève Test', className: '6e',
+      gescoStudentId: 9003, gescoSchoolYearId: 2026
+    });
+    const secondSiblingRef = '101:' + crypto.createHash('sha256')
+      .update('second eleve test|6e|0').digest('hex').slice(0, 20);
+    _db().state.parentLinkAudit.push({
+      id: 'sibling-unchecked', action: 'checked', parentId: '101', childRef: secondSiblingRef,
+      studentId: 9003, schoolYearId: 2026, reconciliationStatus: 'mismatch',
+      at: new Date(Date.now() + 3000).toISOString()
+    });
+    const adminOwnedAttachment = await request('/api/attachments', 'POST', { name: 'justificatif-enfant.pdf', data: pdfData }, admin);
+    _db().state.absences = [
+      { id: 'absence-verified-sibling', student: 'Élève Test', className: '6e', justification: { attach: { fileId: adminOwnedAttachment.id } } },
+      { id: 'absence-unverified-sibling', student: 'Second Élève Test', className: '6e', justification: { attach: { fileId: adminOwnedAttachment.id } } }
+    ];
+    const parentAccount = _db().accounts['parent:101'];
+    assert.equal(require('../server')._test.absenceFor(parentAccount, _db().state.absences[0]), true,
+      'le parent reste éligible à l’absence de son enfant vérifié');
+    assert.equal(require('../server')._test.absenceFor(parentAccount, _db().state.absences[1]), false,
+      'le parent ne reçoit pas de notification pour le frère/la sœur dont le lien est non vérifié');
+    const deniedSiblingAttachment = await fetch(base + '/api/attachments/' + adminOwnedAttachment.id, {
+      headers: { authorization: 'Bearer ' + parent }
+    });
+    assert.equal(deniedSiblingAttachment.status, 404,
+      'un enfant non vérifié ne permet pas de récupérer le justificatif même si un frère/une sœur de la même classe est vérifié');
     // Un endpoint push ne doit être rattaché qu’à un seul compte ; un compte garde au plus cinq appareils.
     const pushCrypto = require('node:crypto');
     const pushSubscription = (n) => {
