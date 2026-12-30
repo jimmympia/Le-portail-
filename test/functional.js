@@ -366,8 +366,15 @@ async function request(path, method, body, token) {
     auditParent.children[0].gescoSchoolYearId = 2027;
     const changedLinkSync = await request('/api/sync', 'POST', { baseRevision: finalParent.revision, state: { parents: changedParents } }, admin);
     assert.ok(changedLinkSync.state.parentLinkAudit.some(item => item.parentId === '101' && item.action === 'changed' && item.previousStudentId === '9001' && item.studentId === '9003'), 'le changement de lien GESCO est audité');
+    assert.ok(changedLinkSync.state.gescoLinkSummary, 'la synthèse GESCO est fournie à l’administration');
+    assert.equal(changedLinkSync.state.gescoLinkSummary.linked, 1, 'la synthèse compte le lien GESCO actif');
+    assert.equal(changedLinkSync.state.gescoLinkSummary.unchecked, 1, 'un lien modifié redevient à vérifier');
+    assert.equal(changedLinkSync.state.gescoLinkDetails.find(item => item.parentId === '101' && item.childIndex === 0).status, 'unchecked',
+      'le détail du rattachement modifié est marqué à vérifier');
     const parentAuditView = await request('/api/sync', 'POST', { baseRevision: changedLinkSync.revision, state: { messages: [sent] } }, parent);
     assert.equal(parentAuditView.state.parentLinkAudit, undefined, 'le journal des rattachements reste invisible au parent');
+    assert.equal(parentAuditView.state.gescoLinkSummary, undefined, 'la synthèse GESCO reste réservée à l’administration');
+    assert.equal(parentAuditView.state.gescoLinkDetails, undefined, 'les statuts détaillés GESCO restent réservés à l’administration');
 
     // Un ancien identifiant GESCO ne reste pas accessible après modification du rattachement.
     process.env.GESCO_API_URL = 'https://gesco.test';
