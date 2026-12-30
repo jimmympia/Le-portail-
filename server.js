@@ -582,16 +582,40 @@ function viewFor(ctx) {
   if (role === 'parent') {
     const p = ctx.me;
     out.parents = p ? [noPw(p)] : [];
-    const myKids = p ? (p.children || []).map(c => norm(typeof c === 'object' ? c.name : c)).concat(norm(p.student)).filter(Boolean) : [];
-    out.teachers = A('teachers').filter(t => (t.classes || []).some(c => inClasses(ctx, c)) || (t.principalClass && inClasses(ctx, t.principalClass))).map(teacherPub);
+    const children = p && Array.isArray(p.children) ? p.children : [];
+    // Un enfant lié à GESCO n'ouvre les données scolaires locales qu'après une
+    // vérification administrative positive correspondant exactement au lien courant.
+    const latestChecks = new Map();
+    for (const event of A('parentLinkAudit')) {
+      if (!event || event.action !== 'checked' || !event.childRef) continue;
+      const previous = latestChecks.get(event.childRef);
+      if (!previous || String(event.at || '') >= String(previous.at || '')) latestChecks.set(event.childRef, event);
+    }
+    const eligibleChildren = children.filter((child, index) => {
+      if (!isObj(child)) return true; // compatibilité des anciennes fiches non structurées
+      const linked = child.gescoStudentId != null || child.gescoSchoolYearId != null;
+      if (!linked) return true; // anciens dossiers locaux non encore rattachés à GESCO
+      if (!Number.isSafeInteger(child.gescoStudentId) || child.gescoStudentId <= 0 ||
+          !Number.isSafeInteger(child.gescoSchoolYearId) || child.gescoSchoolYearId <= 0) return false;
+      const childRef = parentLinkChildRef(p, index);
+      const check = childRef && latestChecks.get(childRef);
+      return !!check && check.reconciliationStatus === 'verified' &&
+        String(check.studentId) === String(child.gescoStudentId) &&
+        Number(check.schoolYearId) === child.gescoSchoolYearId;
+    });
+    const myKids = eligibleChildren.map(c => norm(typeof c === 'object' ? c.name : c)).concat(norm(p && p.student)).filter(Boolean);
+    const eligibleClasses = new Set(eligibleChildren.map(c => norm(typeof c === 'object' ? (c.className || c.classe || c.class) : '')).filter(Boolean));
+    if (!children.length && p && p.className) eligibleClasses.add(norm(p.className));
+    out.teachers = A('teachers').filter(t => (t.classes || []).some(c => eligibleClasses.has(norm(c))) || (t.principalClass && eligibleClasses.has(norm(t.principalClass)))).map(teacherPub);
     out.students = A('students').filter(s => myKids.includes(norm(s.name)));
-    out.bulletinRequests = A('bulletinRequests').filter(r => String(r.parentId) === String(ctx.ref));
+    out.bulletinRequests = A('bulletinRequests').filter(r => String(r.parentId) === String(ctx.ref) && eligibleClasses.has(norm(r.className)));
     const reqIds = new Set(out.bulletinRequests.map(r => String(r.id)));
-    out.bulletins = A('bulletins').filter(b => b.stage === 'sentToParents' && inClasses(ctx, b.className) && b.requestId != null && reqIds.has(String(b.requestId)));
-    out.bulletinHistory = A('bulletinHistory').filter(h => String(h.parentId) === String(ctx.ref));
+    out.bulletins = A('bulletins').filter(b => b.stage === 'sentToParents' && eligibleClasses.has(norm(b.className)) && b.requestId != null && reqIds.has(String(b.requestId)));
+    out.bulletinHistory = A('bulletinHistory').filter(h => String(h.parentId) === String(ctx.ref) &&
+      (h.className ? eligibleClasses.has(norm(h.className)) : h.childName ? myKids.includes(norm(h.childName)) : false));
     out.profileRequests = A('profileRequests').filter(r => String(r.parentId) === String(ctx.ref));
-    out.grades = A('grades').filter(g => inClasses(ctx, g.className) && myKids.includes(norm(g.student)));
-    out.absences = A('absences').filter(a => inClasses(ctx, a.className) && myKids.includes(norm(a.student)));
+    out.grades = A('grades').filter(g => eligibleClasses.has(norm(g.className)) && myKids.includes(norm(g.student)));
+    out.absences = A('absences').filter(a => eligibleClasses.has(norm(a.className)) && myKids.includes(norm(a.student)));
   } else if (role === 'teacher') {
     out.teachers = A('teachers').map(t => String(t.id) === String(ctx.ref) ? noPw(t) : teacherPub(t));
     const myParents = A('parents').filter(p => (p.children || []).some(c => c && typeof c === 'object' && inClasses(ctx, c.className || c.classe || c.class)) || (p.className && inClasses(ctx, p.className)));
