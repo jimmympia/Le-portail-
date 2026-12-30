@@ -3669,6 +3669,32 @@ function parentCard(p){
   </div>`;
 }
 
+async function portalRepairGescoLink(parentId, childIndex){
+  if(typeof requireSession==="function"&&!requireSession())return;
+  if(typeof isAdmin==="function"&&!isAdmin())return toast("Correction réservée à l’administration");
+  var parent=(state.parents||[]).find(function(p){return String(p.id)===String(parentId)});
+  var child=parent&&Array.isArray(parent.children)&&parent.children[childIndex];
+  if(!child)return toast("Élève lié au parent introuvable");
+  var studentRaw=prompt("Nouvel ID numérique de l’élève dans GESCO :",String(child.gescoStudentId||""));
+  if(studentRaw===null)return;
+  var yearRaw=prompt("ID numérique de l’année scolaire GESCO :",String(child.gescoSchoolYearId||""));
+  if(yearRaw===null)return;
+  if(!/^\d+$/.test(studentRaw.trim())||!/^\d+$/.test(yearRaw.trim()))return toast("Les identifiants doivent être des nombres entiers positifs");
+  var studentId=Number(studentRaw),schoolYearId=Number(yearRaw);
+  if(!Number.isSafeInteger(studentId)||studentId<=0||!Number.isSafeInteger(schoolYearId)||schoolYearId<=0)return toast("Identifiant GESCO invalide");
+  if(studentId===child.gescoStudentId&&schoolYearId===child.gescoSchoolYearId)return toast("Le rattachement est déjà enregistré");
+  var phrase=prompt("Cette opération vérifie l’élève et l’inscription auprès de GESCO avant modification. Pour confirmer, saisissez exactement : CORRIGER LE RATTACHEMENT");
+  if(phrase!=="CORRIGER LE RATTACHEMENT")return toast("Correction annulée : confirmation exacte requise");
+  try{
+    var result=await apiRequest("/api/admin/gesco-links/repair",{method:"POST",body:JSON.stringify({parentId:String(parentId),childIndex:childIndex,studentId:studentId,schoolYearId:schoolYearId,confirmation:phrase})});
+    child.gescoStudentId=result.studentId;
+    child.gescoSchoolYearId=result.schoolYearId;
+    if(typeof save==="function")save();
+    toast("Rattachement corrigé après vérification GESCO. Ancien lien conservé dans l’audit.");
+    if(typeof go==="function")go("parents");
+  }catch(e){toast("Correction refusée : "+String(e&&e.message||e)+" Aucun lien n’a été modifié.");}
+}
+
 async function portalCheckGescoLink(parentId, childIndex, button){
   if(typeof requireSession==="function"&&!requireSession())return;
   if(typeof isAdmin==="function"&&!isAdmin())return toast("Vérification réservée à l’administration");
@@ -3692,7 +3718,7 @@ async function portalCheckGescoLink(parentId, childIndex, button){
         var repair=document.createElement("button");
         repair.type="button";repair.className="btn primary";repair.style.marginTop="8px";
         repair.textContent="Examiner / corriger le rattachement";
-        repair.addEventListener("click",function(){editParent(Number(parentId))});
+        repair.addEventListener("click",function(){portalRepairGescoLink(Number(parentId),childIndex)});
         box.appendChild(document.createElement("br"));box.appendChild(repair);
       }
     }
@@ -3737,7 +3763,7 @@ async function portalReconcileAllGescoLinks(button){
       item.appendChild(status);
       if(result.status!=="verified"){
         var repair=document.createElement("button");repair.type="button";repair.className="btn primary";repair.textContent="Examiner / corriger le rattachement";
-        repair.addEventListener("click",function(id){return function(){editParent(Number(id));};}(link.parentId));item.appendChild(repair);
+        repair.addEventListener("click",function(){portalRepairGescoLink(Number(link.parentId),link.childIndex)});item.appendChild(repair);
       }
     }catch(e){errors++;var errorText=String(e&&e.message||e);reportRows.push([link.parentName,link.childName,link.className,link.studentId,link.yearId,"ERREUR","","",errorText]);var err=document.createElement("p");err.className="gesco41-bad";err.textContent="Vérification impossible : "+errorText+" · aucun lien modifié.";item.appendChild(err);}
     results.appendChild(item);
