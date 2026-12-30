@@ -193,6 +193,32 @@ function ctxFor(acc) {
 }
 const inClasses = (ctx, c) => ctx.classes.includes(norm(c));
 
+function parentEligibleClasses(parent) {
+  const eligible = new Set();
+  if (!parent) return eligible;
+  const children = Array.isArray(parent.children) ? parent.children : [];
+  const latest = new Map();
+  for (const event of Array.isArray(db.state.parentLinkAudit) ? db.state.parentLinkAudit : []) {
+    if (event && event.childRef) latest.set(event.childRef, event);
+  }
+  if (!children.length && parent.className) eligible.add(norm(parent.className));
+  children.forEach((child, index) => {
+    if (!isObj(child)) return;
+    const linked = child.gescoStudentId != null || child.gescoSchoolYearId != null;
+    if (linked) {
+      if (!Number.isSafeInteger(child.gescoStudentId) || child.gescoStudentId <= 0 ||
+          !Number.isSafeInteger(child.gescoSchoolYearId) || child.gescoSchoolYearId <= 0) return;
+      const event = latest.get(parentLinkChildRef(parent, index));
+      if (!event || event.action !== 'checked' || event.reconciliationStatus !== 'verified' ||
+          String(event.studentId) !== String(child.gescoStudentId) ||
+          Number(event.schoolYearId) !== child.gescoSchoolYearId) return;
+    }
+    const cls = child.className || child.classe || child.class;
+    if (cls) eligible.add(norm(cls));
+  });
+  return eligible;
+}
+
 function visibleMsg(m, ctx) {
   if (ctx.role === 'admin') return true;
   const me = ctx.me;
@@ -462,7 +488,7 @@ function authorize(key, old, raw, ctx) {
     case 'bulletinRequests': {
       if (role === 'parent') {
         if (old) return null;
-        if (String(raw.parentId) !== String(ref) || !inClasses(ctx, raw.className)) return null;
+        if (String(raw.parentId) !== String(ref) || !parentEligibleClasses(ctx.me).has(norm(raw.className))) return null;
         return Object.assign({}, raw, { status: 'requested' });
       }
       if (role === 'teacher' && old && inClasses(ctx, old.className)) return mergeRecord(key, old, pick(raw, ['status', 'deliveredAt']));
@@ -934,7 +960,8 @@ function canReadFile(acc, id) {
   if (acc.role === 'supervisor') return capsOf(acc).bulletins && b.kind === 'class';
   if (acc.role === 'parent') {
     return b.stage === 'sentToParents' && b.requestId != null &&
-      (db.state.bulletinRequests || []).some(r => String(r.id) === String(b.requestId) && String(r.parentId) === String(acc.refId));
+      (db.state.bulletinRequests || []).some(r => String(r.id) === String(b.requestId) &&
+        String(r.parentId) === String(acc.refId) && parentEligibleClasses((db.state.parents || []).find(p => String(p.id) === String(acc.refId))).has(norm(r.className)));
   }
   return false;
 }
