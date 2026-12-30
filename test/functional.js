@@ -406,20 +406,20 @@ async function request(path, method, body, token) {
     global.fetch = async (url, options) => {
       if (String(url).startsWith(base)) return reconciliationFetch(url, options);
       const parsed = new URL(url);
-      assert.equal(parsed.pathname, '/api/integrations/portal/students/9003/link-status');
-      assert.equal(parsed.searchParams.get('schoolYearId'), '2027');
+      const requestedStudentId = Number(parsed.pathname.match(/students\/(\d+)\/link-status$/)[1]);
+      const requestedSchoolYearId = Number(parsed.searchParams.get('schoolYearId'));
       const claims = JSON.parse(Buffer.from(String(options.headers.authorization || options.headers.Authorization).replace(/^Bearer /, '').split('.')[1], 'base64url').toString('utf8'));
-      assert.equal(claims.student_id, 9003);
-      assert.equal(claims.school_year_id, 2027);
+      assert.equal(claims.student_id, requestedStudentId);
+      assert.equal(claims.school_year_id, requestedSchoolYearId);
       assert.equal(claims.scope, 'student-link:status:read');
       assert.ok(claims.exp - claims.iat <= 90);
       reconciliationCalls++;
       const mismatch = reconciliationCalls === 2;
       return new Response(JSON.stringify({
-        studentId: 9003, checkedSchoolYearId: 2027, studentExists: true, studentActive: true,
+        studentId: requestedStudentId, checkedSchoolYearId: requestedSchoolYearId, studentExists: true, studentActive: true,
         linkedEnrollmentExists: true, linkedEnrollmentStatus: 'enrolled',
-        linkedSchoolYearStatus: 'active', linkedSchoolYear: '2027-2028', linkedClassName: '5e',
-        currentActiveEnrollment: mismatch ? { schoolYearId: 2028, schoolYear: '2028-2029', className: '4e' } : { schoolYearId: 2027, schoolYear: '2027-2028', className: '5e' },
+        linkedSchoolYearStatus: 'active', linkedSchoolYear: String(requestedSchoolYearId), linkedClassName: '5e',
+        currentActiveEnrollment: mismatch ? { schoolYearId: 2028, schoolYear: '2028-2029', className: '4e' } : { schoolYearId: requestedSchoolYearId, schoolYear: String(requestedSchoolYearId), className: '5e' },
         matchesCurrentActiveEnrollment: !mismatch
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     };
@@ -448,6 +448,13 @@ async function request(path, method, body, token) {
       const unchangedLink = _db().state.parents.find(item => String(item.id) === '101').children[0];
       assert.equal(unchangedLink.gescoStudentId, 9003, 'la réconciliation ne modifie pas le lien élève');
       assert.equal(unchangedLink.gescoSchoolYearId, 2027, 'la réconciliation ne modifie pas l’année liée');
+      const repaired = await request('/api/admin/gesco-links/repair', 'POST', { parentId: '101', childIndex: 0, studentId: 9004, schoolYearId: 2028, confirmation: 'CORRIGER LE RATTACHEMENT' }, admin);
+      assert.equal(repaired.ok, true, 'la correction explicitement confirmée et validée par GESCO aboutit');
+      assert.equal(repaired.previousStudentId, 9003, 'l’ancien ID est retourné et auditable');
+      const correctedChild = _db().state.parents.find(item => String(item.id) === '101').children[0];
+      assert.equal(correctedChild.gescoStudentId, 9004, 'le nouvel ID vérifié est enregistré');
+      assert.equal(correctedChild.gescoSchoolYearId, 2028, 'la nouvelle année vérifiée est enregistrée');
+      assert.ok(_db().state.parentLinkAudit.some(item => item.action === 'admin-corrected' && item.parentId === '101' && item.previousStudentId === 9003 && item.studentId === 9004), 'la correction admin est auditée avec ancien et nouveau lien');
     } finally {
       global.fetch = reconciliationFetch;
       delete process.env.GESCO_API_URL;
