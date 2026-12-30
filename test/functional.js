@@ -168,6 +168,52 @@ async function request(path, method, body, token) {
       studentId: 9003, schoolYearId: 2026, reconciliationStatus: 'mismatch',
       at: new Date(Date.now() + 3000).toISOString()
     });
+
+    // Les appels parentaux vers GESCO exigent une vérification positive et récente du lien.
+    process.env.GESCO_API_URL = 'https://gesco.test';
+    process.env.PORTAL_GESCO_SHARED_SECRET = 'test-secret-for-portal-gesco-integration-32-bytes-minimum';
+    const parentDataFetch = global.fetch;
+    let parentBulletinUpstreamCalls = 0;
+    global.fetch = async (url, options) => {
+      if (String(url).startsWith(base)) return parentDataFetch(url, options);
+      const endpoint = new URL(String(url));
+      assert.equal(endpoint.pathname, '/api/integrations/portal/students/9001/report-cards/sequences/2');
+      assert.equal(endpoint.searchParams.get('schoolYearId'), '2026');
+      const authorization = options?.headers?.authorization || options?.headers?.Authorization || '';
+      const claims = JSON.parse(Buffer.from(String(authorization).replace(/^Bearer /, '').split('.')[1], 'base64url').toString('utf8'));
+      assert.equal(claims.student_id, 9001);
+      assert.equal(claims.school_year_id, 2026);
+      assert.equal(claims.sequence_number, 2);
+      assert.equal(claims.scope, 'report-cards:sequence:read');
+      assert.ok(claims.exp > claims.iat && claims.exp - claims.iat <= 90);
+      parentBulletinUpstreamCalls++;
+      return new Response(JSON.stringify({
+        reportCard: { snapshotId: 7001, student: { id: 9001 }, period: { sequenceNumber: 2 }, average: 16 }
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    try {
+      const publishedBulletin = await fetch(base + '/api/integrations/gesco/children/9001/report-cards/sequences/2', {
+        headers: { authorization: 'Bearer ' + parent }
+      });
+      assert.equal(publishedBulletin.status, 200, 'un enfant lié et vérifié peut consulter un bulletin');
+      assert.equal((await publishedBulletin.json()).reportCard.period.sequenceNumber, 2);
+
+      for (const path of [
+        '/api/integrations/gesco/children/9003/report-cards/sequences/2',
+        '/api/integrations/gesco/children/9003/financial-account',
+        '/api/integrations/gesco/children/9003/timetable',
+        '/api/integrations/gesco/children/9003/teacher-contacts'
+      ]) {
+        const denied = await fetch(base + path, { headers: { authorization: 'Bearer ' + parent } });
+        assert.equal(denied.status, 403, 'un enfant non vérifié ne doit pas accéder à ' + path);
+      }
+      assert.equal(parentBulletinUpstreamCalls, 1,
+        'aucune requête GESCO ne doit être envoyée pour un enfant non vérifié');
+    } finally {
+      global.fetch = parentDataFetch;
+      delete process.env.GESCO_API_URL;
+      delete process.env.PORTAL_GESCO_SHARED_SECRET;
+    }
     const siblingPdfData = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\\nJustificatif enfant').toString('base64');
     const verifiedSiblingAttachment = await request('/api/attachments', 'POST', { name: 'justificatif-enfant-verifie.pdf', data: siblingPdfData }, admin);
     const unverifiedSiblingAttachment = await request('/api/attachments', 'POST', { name: 'justificatif-enfant-non-verifie.pdf', data: siblingPdfData }, admin);
