@@ -88,6 +88,21 @@ async function request(path, method, body, token) {
     const parent = parentSetup.token;
     const otherParentSetup = await request('/api/auth/setup', 'POST', { username: 'Autre Parent', pin: '8462' });
     const otherParent = otherParentSetup.token;
+    // Un endpoint push ne doit être rattaché qu’à un seul compte ; un compte garde au plus cinq appareils.
+    const pushCrypto = require('node:crypto');
+    const pushSubscription = (n) => {
+      const ecdh = pushCrypto.createECDH('prime256v1');
+      ecdh.generateKeys();
+      return { endpoint: 'https://fcm.googleapis.com/fcm/send/test-device-' + n, keys: { p256dh: require('../push').b64u(ecdh.getPublicKey()), auth: require('../push').b64u(pushCrypto.randomBytes(16)) } };
+    };
+    const sharedDevice = pushSubscription('shared');
+    await request('/api/push/subscribe', 'POST', { subscription: sharedDevice }, parent);
+    await request('/api/push/subscribe', 'POST', { subscription: sharedDevice }, otherParent);
+    assert.equal((_db().push['parent:101'] || []).some(x => x.endpoint === sharedDevice.endpoint), false, 'un endpoint partagé est retiré de son ancien compte');
+    assert.equal((_db().push['parent:102'] || []).filter(x => x.endpoint === sharedDevice.endpoint).length, 1, 'un endpoint est enregistré une seule fois pour le nouveau compte');
+    for (let i = 1; i <= 6; i++) await request('/api/push/subscribe', 'POST', { subscription: pushSubscription('device-' + i) }, parent);
+    assert.equal(_db().push['parent:101'].length, 5, 'un compte conserve au maximum cinq appareils push');
+
     const viceSetup = await request('/api/auth/setup', 'POST', { username: 'Vice Test', pin: '9573' });
     const vice = viceSetup.token;
     const announcementWrite = await request('/api/sync', 'POST', {
