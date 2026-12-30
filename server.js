@@ -288,6 +288,38 @@ function parentLinkChildRef(parent, childIndex) {
   }
   return String(parent.id) + ':' + sha256(identity + '|' + occurrence).slice(0, 20);
 }
+function buildGescoLinkSummary(parents, audit) {
+  const latestChecks = new Map();
+  for (const event of Array.isArray(audit) ? audit : []) {
+    if (!event || event.action !== 'checked' || !event.childRef) continue;
+    const previous = latestChecks.get(event.childRef);
+    if (!previous || String(event.at || '') >= String(previous.at || '')) latestChecks.set(event.childRef, event);
+  }
+  const summary = { parents: 0, children: 0, linked: 0, unlinked: 0, verified: 0, mismatch: 0, unchecked: 0 };
+  for (const parent of Array.isArray(parents) ? parents : []) {
+    if (!parent) continue;
+    summary.parents++;
+    const children = Array.isArray(parent.children) ? parent.children : [];
+    for (let index = 0; index < children.length; index++) {
+      const child = children[index];
+      if (!isObj(child)) continue;
+      summary.children++;
+      const linked = Number.isSafeInteger(child.gescoStudentId) && child.gescoStudentId > 0 &&
+        Number.isSafeInteger(child.gescoSchoolYearId) && child.gescoSchoolYearId > 0;
+      if (!linked) { summary.unlinked++; continue; }
+      summary.linked++;
+      const childRef = parentLinkChildRef(parent, index);
+      const check = childRef && latestChecks.get(childRef);
+      if (!check || String(check.studentId) !== String(child.gescoStudentId) ||
+          Number(check.schoolYearId) !== child.gescoSchoolYearId) summary.unchecked++;
+      else if (check.reconciliationStatus === 'verified') summary.verified++;
+      else if (check.reconciliationStatus === 'mismatch') summary.mismatch++;
+      else summary.unchecked++;
+    }
+  }
+  return summary;
+}
+
 function appendParentLinkAudit(action, link, previous, ctx) {
   if (!Array.isArray(db.state.parentLinkAudit)) db.state.parentLinkAudit = [];
   db.state.parentLinkAudit.push({
@@ -506,6 +538,7 @@ function viewFor(ctx) {
     OBJECT_ADMIN.forEach(k => { if (isObj(st[k])) out[k] = st[k]; });
     out.messageAudit = Array.isArray(st.messageAudit) ? st.messageAudit : [];
     out.parentLinkAudit = Array.isArray(st.parentLinkAudit) ? st.parentLinkAudit : [];
+    out.gescoLinkSummary = buildGescoLinkSummary(A('parents'), out.parentLinkAudit);
     SHARED.forEach(k => { out[k] = A(k); });
     return out;
   }
