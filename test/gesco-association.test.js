@@ -30,7 +30,9 @@ function runCollect(yearValue) {
 
 const valid = runCollect('2026');
 assert.equal(valid.result.length, 1);
-assert.equal(valid.result[0].gescoStudentId, '9001');
+assert.equal(valid.result[0].gescoStudentId, 9001);
+assert.equal(typeof valid.result[0].gescoStudentId, 'number',
+  'l’identifiant GESCO doit être enregistré comme entier pour la vérification côté serveur');
 assert.equal(valid.result[0].gescoSchoolYearId, 2026);
 assert.equal(typeof valid.result[0].gescoSchoolYearId, 'number',
   'l’année scolaire doit être enregistrée comme entier pour le contrôle serveur');
