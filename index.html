@@ -3642,7 +3642,41 @@ function parents(){
         <input id="parentSearch" oninput="filterParents()" placeholder="Ex. Dupont, 6e A...">
       </div>
       <div id="parentList" class="list">${list.map(parentCard).join("") || empty()}</div>
-    </div>`;
+    </div>
+    ${isAdmin() ? parentLinkAuditPanel() : ""}
+}
+
+function parentLinkAuditPanel(){
+  var entries=(Array.isArray(state.parentLinkAudit)?state.parentLinkAudit:[]).slice().reverse().slice(0,100);
+  var parents=state.parents||[];
+  var labels={
+    checked:"Vérification GESCO",
+    "admin-corrected":"Correction administrative",
+    linked:"Nouveau rattachement",
+    changed:"Rattachement modifié",
+    unlinked:"Rattachement retiré"
+  };
+  return `<div class="panel" style="margin-top:15px">
+    <div class="panel-head">
+      <div><h2>Historique des rattachements GESCO</h2><p class="muted">Journal serveur des vérifications, corrections et changements. Les 100 événements les plus récents sont affichés.</p></div>
+      <span class="badge">${entries.length} événement(s)</span>
+    </div>
+    <div class="list">${entries.map(function(item){
+      var parent=parents.find(function(p){return String(p.id)===String(item.parentId)});
+      var action=labels[item.action]||"Événement GESCO";
+      var status=item.reconciliationStatus==="verified"?"Conforme":item.reconciliationStatus==="mismatch"?"Écart détecté":"";
+      var date=item.at?new Date(item.at).toLocaleString("fr-FR"):"Date inconnue";
+      var oldLink=item.previousStudentId!=null?"Ancien élève #"+item.previousStudentId+" · année #"+(item.previousSchoolYearId||"—"):"";
+      var newLink=item.studentId!=null?"Élève #"+item.studentId+" · année #"+(item.schoolYearId||"—"):"";
+      var detail=[oldLink,newLink,status?"Résultat : "+status:""].filter(Boolean).join(" → ");
+      return `<div class="item">
+        <div class="item-head"><b>${esc(action)}</b><span class="badge">${esc(status||item.action||"")}</span></div>
+        <p class="muted">${esc(parent?parent.name:"Parent #"+item.parentId)} · Enfant référencé ${esc(item.childRef?String(item.childRef).slice(-8):"non identifié")}</p>
+        <p>${esc(detail||"Aucun changement de rattachement enregistré")}</p>
+        <p class="muted">${esc(date)} · Administrateur : ${esc(item.actorId||"inconnu")}</p>
+      </div>`;
+    }).join("")||empty("Aucun événement de rattachement GESCO enregistré.")}</div>
+  </div>`;
 }
 
 function parentCard(p){
