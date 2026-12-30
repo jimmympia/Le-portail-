@@ -367,8 +367,8 @@ async function request(path, method, body, token) {
     const changedLinkSync = await request('/api/sync', 'POST', { baseRevision: finalParent.revision, state: { parents: changedParents } }, admin);
     assert.ok(changedLinkSync.state.parentLinkAudit.some(item => item.parentId === '101' && item.action === 'changed' && item.previousStudentId === '9001' && item.studentId === '9003'), 'le changement de lien GESCO est audité');
     assert.ok(changedLinkSync.state.gescoLinkSummary, 'la synthèse GESCO est fournie à l’administration');
-    assert.equal(changedLinkSync.state.gescoLinkSummary.linked, 1, 'la synthèse compte le lien GESCO actif');
-    assert.equal(changedLinkSync.state.gescoLinkSummary.unchecked, 1, 'un lien modifié redevient à vérifier');
+    assert.equal(changedLinkSync.state.gescoLinkSummary.linked, 2, 'la synthèse compte les deux liens GESCO actifs');
+    assert.equal(changedLinkSync.state.gescoLinkSummary.unchecked, 2, 'les liens sans contrôle courant restent à vérifier');
     assert.equal(changedLinkSync.state.gescoLinkDetails.find(item => item.parentId === '101' && item.childIndex === 0).status, 'unchecked',
       'le détail du rattachement modifié est marqué à vérifier');
     const parentAuditView = await request('/api/sync', 'POST', { baseRevision: changedLinkSync.revision, state: { messages: [sent] } }, parent);
