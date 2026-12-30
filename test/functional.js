@@ -45,7 +45,26 @@ async function request(path, method, body, token) {
 (async () => {
   await start();
   try {
-    await request('/api/health');
+    const health = await request('/api/health');
+    assert.equal(health.ok, true, 'le contrôle de santé doit confirmer que le serveur est prêt');
+    assert.equal(health.service, 'portail-parents-server');
+    assert.match(String(health.version || ''), /^[0-9]+[.][0-9]+[.][0-9]+$/, 'la version du service doit être exposée');
+
+    const landingResponse = await fetch(base + '/');
+    assert.equal(landingResponse.status, 200, 'la racine publique doit servir l’interface');
+    assert.ok((landingResponse.headers.get('content-type') || '').includes('text/html'), 'la racine doit servir du HTML');
+    const landingHtml = await landingResponse.text();
+    assert.match(landingHtml, /<html[^>]*lang=["']fr["']/i, 'l’interface doit déclarer le français');
+    assert.match(landingHtml, /<title>Portail Parents/i, 'la page servie doit être le Portail Parents');
+
+    const manifestResponse = await fetch(base + '/manifest.json');
+    assert.equal(manifestResponse.status, 200, 'le manifeste PWA doit être accessible');
+    const manifest = await manifestResponse.json();
+    assert.match(String(manifest.name || ''), /Portail/i, 'le manifeste doit identifier le Portail');
+
+    const serviceWorkerResponse = await fetch(base + '/sw.js');
+    assert.equal(serviceWorkerResponse.status, 200, 'le service worker PWA doit être accessible');
+    assert.match(serviceWorkerResponse.headers.get('content-type') || '', /javascript/i);
 
     const corsProbe = await fetch(base + '/api/health', { headers: { origin: 'https://site-inconnu.example' } });
     assert.equal(corsProbe.headers.get('access-control-allow-origin'), null,
