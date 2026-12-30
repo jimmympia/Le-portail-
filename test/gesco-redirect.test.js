@@ -9,6 +9,6 @@ assert.ok(gescoRoutes, 'routes GESCO présentes');
 const calls = [...gescoRoutes.matchAll(/fetch\(endpoint,\s*\{([\s\S]*?)\}\)/g)];
 
 test('toutes les requêtes GESCO authentifiées refusent les redirections', () => {
-  assert.equal(calls.length, 4, 'les quatre intégrations GESCO sont couvertes');
+  assert.equal(calls.length, 5, 'les cinq requêtes d’intégration GESCO sont couvertes, vérification et correction de lien incluses');
   for (const call of calls) assert.match(call[1], /redirect:\s*'manual'/, 'ne pas transmettre assertion ou secret à une destination redirigée');
 });
