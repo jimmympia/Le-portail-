@@ -89,5 +89,5 @@ test('activation supprime les anciennes coques sans toucher aux caches tiers', a
   const event = { waitUntil(promise) { this.promise = promise; } };
   h.listeners.get('activate')(event);
   await event.promise;
-  assert.deepEqual(h.calls.deleted, ['portail-parents-old']);
+  assert.deepEqual(h.calls.deleted, ['portail-parents-old', 'portail-parents-2-3-134']);
 });
