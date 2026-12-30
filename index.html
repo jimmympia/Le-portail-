@@ -12,6 +12,70 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Portail Parents">
 <script>if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
+<script id="pp-sync-reconcile">
+(function (root) {
+  'use strict';
+  function equal(a, b) {
+    try { return JSON.stringify(a) === JSON.stringify(b); } catch (_) { return false; }
+  }
+  function reconcile(options) {
+    var current = options.currentState || {};
+    var sent = options.sentState || {};
+    var server = options.serverState || {};
+    if (!options.localChanged) return { state: server, conflict: false };
+    if (options.serverWins) return { state: current, conflict: true };
+
+    var merged = Object.assign({}, server);
+    var shared = new Set(options.sharedKeys || []);
+    var admin = new Set(options.adminKeys || []);
+
+    Object.keys(server).forEach(function (key) {
+      var incoming = server[key];
+      if (shared.has(key) && Array.isArray(incoming) &&
+          Array.isArray(sent[key]) && Array.isArray(current[key])) {
+        var sentById = new Map();
+        var currentById = new Map();
+        sent[key].forEach(function (row) {
+          if (row && row.id != null) sentById.set(String(row.id), row);
+        });
+        current[key].forEach(function (row) {
+          if (row && row.id != null) currentById.set(String(row.id), row);
+        });
+
+        var output = [];
+        incoming.forEach(function (row) {
+          if (!row || row.id == null) { output.push(row); return; }
+          var id = String(row.id);
+          if (sentById.has(id)) {
+            if (!currentById.has(id)) {
+              // Une suppression faite pendant l'envoi reste une suppression locale.
+              // Les messages sont des archives : le serveur ne les supprime jamais.
+              if (!options.isAdmin || key === 'messages') output.push(row);
+              return;
+            }
+            var now = currentById.get(id);
+            output.push(equal(now, sentById.get(id)) ? row : now);
+          } else {
+            // Enregistrement reçu du serveur après la création du snapshot envoyé.
+            output.push(row);
+          }
+        });
+
+        current[key].forEach(function (row) {
+          if (row && row.id != null && !sentById.has(String(row.id))) output.push(row);
+        });
+        merged[key] = output;
+      } else if (admin.has(key) && current[key] !== undefined) {
+        // Les listes administratives courantes restent intactes : elles peuvent
+        // contenir des modifications locales faites pendant l'attente réseau.
+        merged[key] = current[key];
+      }
+    });
+    return { state: merged, conflict: false };
+  }
+  root.PPSyncReconcile = Object.freeze({ reconcile: reconcile });
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
 <title>Portail Parents — V2.3.130</title>
 <style>
 *{box-sizing:border-box}
@@ -598,6 +662,7 @@ function markLocalChange(){
 
 function syncStatusLabel(){
   if (!state || !state.api) return "Local";
+  if (Number(state.api.pendingChanges || 0) > 0) return "En attente";
   if (state.api.lastSyncStatus === "online") return "En ligne";
   if (state.api.lastSyncStatus === "offline") return "Hors ligne";
   if (state.api.pendingChanges > 0) return "En attente";
@@ -694,19 +759,45 @@ async function syncWithServer(silent){
       changesPending: Number(state.api.pendingChanges || 0),
       state: syncPayload()
     };
+    var localRevisionAtSend = Number(state.api.localRevision || 0);
+    var localChangesAtSend = Number(payload.changesPending || 0);
     var sentIds = {};
     PP_SHARED.forEach(function(k){ sentIds[k] = {}; (payload.state[k] || []).forEach(function(r){ if (r && r.id != null) sentIds[k][String(r.id)] = 1; }); });
     var revBefore = Number(state.api.serverRevision || 0);
     var result = await apiRequest("/api/sync", { method:"POST", body:JSON.stringify(payload) });
-    if (result && result.conflict) {
+    var localChangedDuringRequest = Number(state.api.localRevision || 0) !== localRevisionAtSend;
+    if (result && result.conflict || (result && result.serverWins && localChangedDuringRequest)) {
       state.api.lastSyncStatus = "conflict";
-      state.api.lastSyncError = "Conflit détecté — synchronisation non écrasée";
+      state.api.lastSyncError = "Conflit détecté pendant une modification locale — données conservées sur cet appareil";
       save(false);
-      if (!silent) toast("Conflit détecté : aucune donnée locale n'a été écrasée");
+      if (!silent) toast("Conflit détecté : vos modifications locales ont été conservées et ne seront pas écrasées");
       return false;
     }
     var newMsgs = 0;
     if (result && result.state) {
+      if (localChangedDuringRequest) {
+        if (!window.PPSyncReconcile || typeof window.PPSyncReconcile.reconcile !== "function") {
+          throw new Error("Protection des modifications locales indisponible ; synchronisation interrompue.");
+        }
+        var reconciled = window.PPSyncReconcile.reconcile({
+          currentState: state,
+          sentState: payload.state,
+          serverState: result.state,
+          sharedKeys: PP_SHARED,
+          adminKeys: ["teachers","parents","classes","subjects","sequences","templates","events","students","staff","classPrincipals","supervisor","profiles","smsSettings","whatsappSettings","school","messageCases"],
+          isAdmin: state.user === "admin",
+          localChanged: true,
+          serverWins: !!result.serverWins
+        });
+        if (reconciled.conflict) {
+          state.api.lastSyncStatus = "conflict";
+          state.api.lastSyncError = "Le serveur a une version administrative plus récente ; les modifications locales ont été conservées";
+          save(false);
+          if (!silent) toast("Conflit : les modifications locales sont conservées pour arbitrage");
+          return false;
+        }
+        result.state = reconciled.state;
+      }
       var oldMsgIds = {};
       (state.messages || []).forEach(function(m){ oldMsgIds[String(m.id)] = 1; });
       Object.keys(result.state).forEach(function(k){
@@ -726,13 +817,17 @@ async function syncWithServer(silent){
     if (newMsgs > 0) { try { pushNotif(newMsgs + " nouveau(x) message(s)", "message", null, null); } catch(e) {} }
     state.api.serverRevision = Number((result && result.revision) || state.api.serverRevision || 0);
     var changedOnServer = state.api.serverRevision !== revBefore;
-    state.api.pendingChanges = 0;
-    state.api.lastSyncStatus = "online";
+    state.api.pendingChanges = localChangedDuringRequest
+      ? Math.max(0, Number(state.api.pendingChanges || 0) - localChangesAtSend)
+      : 0;
+    state.api.lastSyncStatus = state.api.pendingChanges > 0 ? "pending" : "online";
     state.api.lastSyncAt = new Date().toISOString();
     state.api.lastSyncError = "";
     save(false);
     await syncNotificationsWithServer(true);
-    if (!silent) toast("Synchronisation réussie — notifications mises à jour");
+    if (!silent) toast(state.api.pendingChanges > 0
+      ? "Synchronisation partielle — les nouvelles modifications restent en attente"
+      : "Synchronisation réussie — notifications mises à jour");
     if (changedOnServer) {
       var ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.id !== "loginName" && ae.id !== "loginPass";
       var modalOpen = !!document.querySelector(".modal, .modal-backdrop, #ppForcePwd");
