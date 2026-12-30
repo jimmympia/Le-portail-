@@ -149,8 +149,9 @@ async function request(path, method, body, token) {
       studentId: 9003, schoolYearId: 2026, reconciliationStatus: 'mismatch',
       at: new Date(Date.now() + 3000).toISOString()
     });
-    const verifiedSiblingAttachment = await request('/api/attachments', 'POST', { name: 'justificatif-enfant-verifie.pdf', data: pdfData }, admin);
-    const unverifiedSiblingAttachment = await request('/api/attachments', 'POST', { name: 'justificatif-enfant-non-verifie.pdf', data: pdfData }, admin);
+    const siblingPdfData = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\\nJustificatif enfant').toString('base64');
+    const verifiedSiblingAttachment = await request('/api/attachments', 'POST', { name: 'justificatif-enfant-verifie.pdf', data: siblingPdfData }, admin);
+    const unverifiedSiblingAttachment = await request('/api/attachments', 'POST', { name: 'justificatif-enfant-non-verifie.pdf', data: siblingPdfData }, admin);
     _db().state.absences = [
       { id: 'absence-verified-sibling', student: 'Élève Test', className: '6e', justification: { attach: { fileId: verifiedSiblingAttachment.id } } },
       { id: 'absence-unverified-sibling', student: 'Second Élève Test', className: '6e', justification: { attach: { fileId: unverifiedSiblingAttachment.id } } }
