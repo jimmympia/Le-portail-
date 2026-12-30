@@ -15,7 +15,7 @@ function harness() {
   };
   const caches = {
     open: async () => cache,
-    keys: async () => ['portail-parents-old', 'unrelated-app-cache', 'portail-parents-2-3-133'],
+    keys: async () => ['portail-parents-old', 'unrelated-app-cache', 'portail-parents-2-3-134'],
     delete: async key => { calls.deleted.push(key); return true; },
     match: async key => { calls.match.push(String(key)); return cachedResponse; },
   };
