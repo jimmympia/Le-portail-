@@ -1210,19 +1210,45 @@ async function route(req, res, url, body, ip) {
       payload.checkedSchoolYearId === child.gescoSchoolYearId &&
       typeof payload.studentActive === 'boolean' && typeof payload.linkedEnrollmentExists === 'boolean',
       502, 'Statut de rattachement GESCO invalide');
-    const status = payload.matchesCurrentActiveEnrollment ? 'verified' : 'mismatch';
+    let reason = 'verified';
+    if (!payload.studentExists) reason = 'student_missing';
+    else if (!payload.studentActive) reason = 'student_inactive';
+    else if (!payload.linkedEnrollmentExists) reason = 'enrollment_missing';
+    else if (payload.linkedEnrollmentStatus !== 'enrolled') reason = 'enrollment_inactive';
+    else if (payload.linkedSchoolYearStatus !== 'active') reason = 'linked_year_inactive';
+    else if (payload.currentActiveEnrollment && payload.currentActiveEnrollment.schoolYearId !== child.gescoSchoolYearId) reason = 'year_changed';
+    else if (!payload.currentActiveEnrollment) reason = 'no_current_enrollment';
+    else if (payload.matchesCurrentActiveEnrollment !== true) reason = 'enrollment_mismatch';
+    const status = reason === 'verified' ? 'verified' : 'mismatch';
+    const reasonLabels = {
+      verified: 'Inscription active confirmée',
+      student_missing: 'Élève introuvable dans GESCO',
+      student_inactive: 'Élève désactivé dans GESCO',
+      enrollment_missing: 'Inscription liée introuvable pour cette année',
+      enrollment_inactive: 'Inscription liée non active',
+      linked_year_inactive: 'Année scolaire liée non active',
+      year_changed: 'Changement d’année scolaire détecté',
+      no_current_enrollment: 'Aucune inscription active dans l’année courante',
+      enrollment_mismatch: 'Le rattachement ne correspond pas à l’inscription active'
+    };
+
     if (!Array.isArray(db.state.parentLinkAudit)) db.state.parentLinkAudit = [];
     db.state.parentLinkAudit.push({
       id: crypto.randomUUID(), action: 'checked', parentId, childRef: parentLinkChildRef(parent, childIndex),
       studentId: child.gescoStudentId, schoolYearId: child.gescoSchoolYearId,
-      reconciliationStatus: status, currentSchoolYearId: payload.currentActiveEnrollment?.schoolYearId || null,
+      reconciliationStatus: status, reconciliationReason: reason,
+      studentExists: payload.studentExists, studentActive: payload.studentActive,
+      linkedEnrollmentExists: payload.linkedEnrollmentExists,
+      linkedEnrollmentStatus: payload.linkedEnrollmentStatus,
+      linkedSchoolYearStatus: payload.linkedSchoolYearStatus,
+      currentSchoolYearId: payload.currentActiveEnrollment?.schoolYearId || null,
       actorRole: acc.role, actorId: String(acc.refId), at: new Date().toISOString()
     });
     if (db.state.parentLinkAudit.length > 50000) db.state.parentLinkAudit.splice(0, db.state.parentLinkAudit.length - 50000);
     persist();
-    return { status, check: payload, message: status === 'verified'
+    return { status, reason, reasonLabel: reasonLabels[reason], check: payload, message: status === 'verified'
       ? 'Le rattachement correspond à une inscription active dans l’année scolaire GESCO.'
-      : 'Écart détecté : le rattachement reste inchangé et doit être vérifié par l’administration.' };
+      : reasonLabels[reason] + '. Le rattachement reste inchangé et doit être vérifié par l’administration.' };
   }
 
   const gescoBulletinMatch = /^\/api\/integrations\/gesco\/children\/([^/]+)\/report-cards\/sequences\/([^/]+)$/.exec(p);
