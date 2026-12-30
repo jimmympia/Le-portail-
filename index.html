@@ -9623,6 +9623,17 @@ window.__ppServerReady = (function(){
     return outboxFlushPromise.finally(function(){ outboxFlushPromise = null; });
   }
 
+  // Une seule synchronisation de la file peut s'exécuter entre onglets sur les navigateurs compatibles.
+  // Le verrou Web Locks est libéré automatiquement, même si le vidage échoue.
+  var localFlush = window.PP_OUTBOX.flush;
+  window.PP_OUTBOX.flush = function(silent){
+    var locks = typeof navigator !== 'undefined' && navigator.locks;
+    if (!locks || typeof locks.request !== 'function') return localFlush(silent);
+    return locks.request('portail-parents-outbox-flush', { mode: 'exclusive' }, function(){
+      return localFlush(silent);
+    });
+  };
+
   // Enqueue messages marked queued when offline
   var priorPublish = window.publishMessageToServer;
   if (typeof priorPublish === 'function') {
