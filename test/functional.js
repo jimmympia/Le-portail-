@@ -135,6 +135,25 @@ async function request(path, method, body, token) {
     assert.deepEqual(afterRecheckView.state.grades.map(item => item.id), ['gesco-gated-verified'],
       'seule une nouvelle vérification positive rétablit l’accès après rattachement');
 
+    // Un événement ultérieur autre qu'une vérification positive doit invalider l'ancien contrôle,
+    // même si des champs de vérification historiques sont encore présents.
+    _db().state.parentLinkAudit.push({
+      id: 'admin-change-after-verify', action: 'admin-corrected', parentId: '101', childRef: verifiedChildRef,
+      studentId: 9001, schoolYearId: 2026, reconciliationStatus: 'verified',
+      at: new Date(Date.now() + 2500).toISOString()
+    });
+    const afterAdminChangeView = await request('/api/sync', 'POST', { baseRevision: _db().revision, state: {} }, parent);
+    assert.deepEqual(afterAdminChangeView.state.grades, [],
+      'un événement administratif ultérieur invalide une ancienne vérification, même si son statut historique est vérifié');
+    _db().state.parentLinkAudit.push({
+      id: 'recheck-after-admin-change', action: 'checked', parentId: '101', childRef: verifiedChildRef,
+      studentId: 9001, schoolYearId: 2026, reconciliationStatus: 'verified',
+      at: new Date(Date.now() + 3000).toISOString()
+    });
+    const afterAdminRecheckView = await request('/api/sync', 'POST', { baseRevision: _db().revision, state: {} }, parent);
+    assert.deepEqual(afterAdminRecheckView.state.grades.map(item => item.id), ['gesco-gated-verified'],
+      'une nouvelle vérification positive rétablit l’accès après correction administrative');
+
     // Un enfant non vérifié ne doit pas recevoir de notification/accès justificatif,
     // même si son frère ou sa sœur vérifié(e) est dans la même classe.
     const parentWithSibling = _db().state.parents.find(item => String(item.id) === '101');
@@ -157,6 +176,18 @@ async function request(path, method, body, token) {
       { id: 'absence-unverified-sibling', student: 'Second Élève Test', className: '6e', justification: { attach: { fileId: unverifiedSiblingAttachment.id } } }
     ];
     const parentAccount = _db().accounts['parent:101'];
+    const siblingAbsenceView = await request('/api/sync', 'POST', { baseRevision: _db().revision, state: {} }, parent);
+    assert.deepEqual(siblingAbsenceView.state.absences.map(item => item.id), ['absence-verified-sibling'],
+      'la synchronisation parentale ne divulgue pas l’absence du frère ou de la sœur non vérifié(e)');
+    const siblingAbsenceBefore = JSON.stringify(_db().state.absences[1].justification);
+    const siblingAbsenceWrite = await request('/api/sync', 'POST', {
+      baseRevision: _db().revision,
+      state: { absences: [{ id: 'absence-unverified-sibling', justification: { text: 'Modification non autorisée' }, status: 'justified' }] }
+    }, parent);
+    assert.equal(JSON.stringify(_db().state.absences[1].justification), siblingAbsenceBefore,
+      'un parent ne peut pas modifier le justificatif d’un frère ou d’une sœur non vérifié(e), même dans la même classe');
+    assert.notEqual(siblingAbsenceWrite.state.absences.find(item => item.id === 'absence-unverified-sibling'), undefined,
+      'la réponse ne donne pas de droit supplémentaire sur l’absence non éligible');
     assert.equal(require('../server')._test.absenceFor(parentAccount, _db().state.absences[0]), true,
       'le parent reste éligible à l’absence de son enfant vérifié');
     assert.equal(require('../server')._test.absenceFor(parentAccount, _db().state.absences[1]), false,
